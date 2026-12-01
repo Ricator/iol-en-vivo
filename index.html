@@ -526,7 +526,7 @@ async function abrirPanel() {
   ver('pPanel'); $('nav').classList.remove('oculto');
   await Promise.allSettled([leerSaldos(), leerPosiciones()]);
   if (!AJ.favs) { AJ.favs = POS.map(p => p.instrument && p.instrument.symbol).filter(Boolean).slice(0, 12); if (!AJ.favs.length) AJ.favs = ['AL30D']; LS.set('ajustes', AJ); }
-  if (!TK) TK = AJ.favs[0];
+  if (!TK) TK = LS.get('activo', null) || AJ.favs[0];            // (1/12) vuelve al último activo que estabas mirando
   pintarFavs(); await elegirActivo(TK);
   leerOrdenesHoy(); conectarVivo(); sincronizarFavs();
   relojes.forEach(clearInterval);
@@ -599,7 +599,7 @@ function pintarFavs() {
   $('fMas').onclick = () => abrirSelector();
 }
 async function elegirActivo(s) {
-  const viejo = TK; TK = s; OPS_VIVO = [];
+  const viejo = TK; TK = s; LS.set('activo', s);                  // (1/12) se recuerda en este equipo OPS_VIVO = [];
   $('ops').innerHTML = '<div class="vacio">Esperando operaciones…</div>'; $('nOps').textContent = '';
   pintarFavs(); pintarPos();
   if (!Q[s] || Q[s].por100 === undefined) { try { tipoDe(s, await api('/broker/assets/' + encodeURIComponent(s))); } catch (e) {} }
