@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1620">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>IOL en vivo</title>
+<!--
+  ════════════════════════════════════════════════════════════════════════════
+   IOL EN VIVO · etapa 2 (SOLO LECTURA)                       repositorio: iol-en-vivo
+  ════════════════════════════════════════════════════════════════════════════
+   Un activo a la vez, todo junto: precio en vivo, día (OHLC y rango), libro de 5 puntas con
+   montos, operaciones en vivo con montos y 🐋, velas de 30 a 365 días, mi posición, mis órdenes
+   de hoy, mis operaciones con el activo y los saldos disponibles / comprometidos.
+
+   De dónde sale cada cosa
+     · REST (api.iolinversiones.com) → a través de TU PUENTE de Cloudflare (IOL bloquea el pedido
+       directo desde el navegador). Ingreso, saldos, posiciones, cotización, velas y operaciones.
+     · Canal en vivo (wss://stream-marketdata.invertironline.com) → DIRECTO a IOL: puntas,
+       libro y operaciones.
+
+   Sesión y seguridad
+     · La contraseña se usa una vez y se descarta. Nunca se guarda.
+     · «Mantener sesión» guarda SOLO el permiso para renovar (refresh token) ENCRIPTADO en este
+       dispositivo: con una llave sacada de tu PIN (PBKDF2) y, si el equipo lo permite, otra sacada de
+       tu huella (WebAuthn PRF). Vence a las N horas (Ajustes). 3 PIN equivocados = se borra todo.
+     · Si la app queda en segundo plano más de 5 minutos, se bloquea (huella o PIN para volver).
+     · ETAPA 2: no hay ningún pedido para cargar ni cancelar órdenes. Además, el puente está en
+       SOLO_LECTURA y los rechazaría.
+  ════════════════════════════════════════════════════════════════════════════
+-->
+<style>
+:root{ --bg:#0d1620; --card:#152331; --card2:#1b2c3d; --tinta:#e8eef4; --gris:#8da0b2; --linea:#24384b;
+       --verde:#2fbf7a; --verdeBg:#12392a; --rojo:#ef6b55; --rojoBg:#3d1d17; --ambar:#f2b25a; --ambarBg:#3a2c14;
+       --azul:#5aa9ec; --azulBg:#14304a; --mio:#f2b25a; }
+@media (prefers-color-scheme: light){ :root{ --bg:#eef2f6; --card:#fff; --card2:#f5f7fa; --tinta:#13293d; --gris:#6b7c8a; --linea:#e3e8ee;
+       --verde:#1f9d63; --verdeBg:#e3f4ea; --rojo:#c8553d; --rojoBg:#fbe7df; --ambar:#c27a12; --ambarBg:#fff4e0; --azul:#2f6f9f; --azulBg:#e3eef8; --mio:#c27a12; } }
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tinta);font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;font-size:14px}
+.num{font-family:'Roboto Mono',ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.app{max-width:1120px;margin:0 auto;padding:10px 12px 90px}
+button{font-family:inherit;cursor:pointer}
+.oculto{display:none!important}
+/* ingreso */
+.ingreso{max-width:380px;margin:30px auto;background:var(--card);border-radius:22px;padding:22px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.ingreso h1{margin:0 0 4px;font-size:22px}.ingreso p{color:var(--gris);margin:0 0 16px;font-size:13px;line-height:1.5}
+.campo{display:block;margin-bottom:12px}.campo span{display:block;font-size:11.5px;color:var(--gris);margin-bottom:4px;font-weight:700}
+.campo input,.campo select{width:100%;padding:12px;border-radius:12px;border:1px solid var(--linea);background:var(--card2);color:var(--tinta);font-size:15px}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:13px;margin:6px 0 14px;line-height:1.4}
+.btn{width:100%;padding:13px;border:0;border-radius:12px;font-weight:800;font-size:15px;background:var(--azul);color:#fff}
+.btn.sec{background:var(--card2);color:var(--tinta);border:1px solid var(--linea);margin-top:8px}
+.error{color:var(--rojo);font-size:13px;margin:8px 0 0;min-height:18px}
+.huella{width:92px;height:92px;border-radius:50%;margin:6px auto 14px;display:flex;align-items:center;justify-content:center;font-size:46px;background:var(--azulBg);cursor:pointer;border:0}
+.pin{display:flex;gap:10px;justify-content:center;margin:8px 0 14px}.pin i{width:14px;height:14px;border-radius:50%;border:2px solid var(--gris)}.pin i.on{background:var(--tinta);border-color:var(--tinta)}
+.teclado{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.teclado button{padding:14px;border:0;border-radius:12px;background:var(--card2);color:var(--tinta);font-size:18px;font-weight:700}
+/* barra superior */
+.top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.top h1{font-size:16px;margin:0;flex:1}.sesion{font-size:11px;color:var(--gris)}
+.ico{border:0;background:var(--card);color:var(--tinta);width:36px;height:36px;border-radius:10px;font-size:16px}
+.vivo{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gris);margin-right:5px}
+.vivo.on{background:var(--verde);animation:lat 1.4s infinite}.vivo.mal{background:var(--rojo)}
+@keyframes lat{50%{opacity:.3}}
+.lectura{background:var(--azulBg);color:var(--azul);font-size:11.5px;font-weight:700;border-radius:10px;padding:6px 10px;margin-bottom:8px;text-align:center}
+.aviso{background:var(--verdeBg);border:1px solid var(--verde);border-radius:14px;padding:10px 12px;margin-bottom:10px;display:flex;gap:10px;align-items:center;font-size:13px}
+.aviso button{margin-left:auto;border:0;background:none;color:var(--gris);font-size:16px}
+/* saldos */
+.saldos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.saldo{background:var(--card);border-radius:14px;padding:10px;min-width:0}
+.saldo small{display:block;font-size:10px;color:var(--gris);font-weight:700;text-transform:uppercase;letter-spacing:.3px}
+.saldo b{font-size:14.5px}.saldo span{display:block;font-size:10.5px;color:var(--gris);margin-top:2px}
+/* favoritos */
+.favs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px;scrollbar-width:none}.favs::-webkit-scrollbar{display:none}
+.fav{flex:0 0 auto;background:var(--card);border:1px solid var(--linea);border-radius:12px;padding:7px 10px;min-width:96px;cursor:pointer;user-select:none}
+.fav.on{border-color:var(--azul);background:var(--azulBg)}.fav b{display:block;font-size:12.5px}.fav span{font-size:11.5px}
+.fav.mas{display:flex;align-items:center;justify-content:center;color:var(--gris);font-weight:800;min-width:48px}
+/* grilla */
+.grilla{display:grid;grid-template-columns:1fr;gap:10px}
+@media (min-width:900px){ .grilla{grid-template-columns:1.05fr 1fr} .col{display:flex;flex-direction:column;gap:10px} }
+@media (max-width:899px){ .col{display:contents} }
+.card{background:var(--card);border-radius:18px;padding:14px;min-width:0}
+.card h2{font-size:11px;margin:0 0 10px;color:var(--gris);text-transform:uppercase;letter-spacing:.8px;font-weight:800;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card h2 .s{text-transform:none;letter-spacing:0;font-weight:500}
+/* activo */
+.activo{display:flex;align-items:flex-start;gap:10px}.activo .tk{font-size:22px;font-weight:800}.activo .desc{font-size:12px;color:var(--gris)}
+.plazo{display:flex;background:var(--card2);border-radius:10px;padding:3px;margin-left:auto}
+.plazo button{border:0;background:none;color:var(--gris);font-weight:800;padding:6px 10px;border-radius:8px;font-size:12px}.plazo button.on{background:var(--azul);color:#fff}
+.precio{font-size:32px;font-weight:700;margin-top:8px;transition:background .6s;border-radius:8px;padding:0 4px;display:inline-block}
+.precio.sube{background:var(--verdeBg)}.precio.baja{background:var(--rojoBg)}.var{font-weight:700;margin-left:8px}
+.ohlc{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.ohlc div{background:var(--card2);border-radius:10px;padding:6px;text-align:center}.ohlc small{display:block;font-size:9.5px;color:var(--gris);font-weight:700;text-transform:uppercase}.ohlc b{font-size:12.5px}
+.rango{position:relative;height:74px;margin:10px 6px 4px}
+.rango .linea{position:absolute;left:0;right:0;top:24px;height:6px;border-radius:99px;background:linear-gradient(90deg,var(--rojo),var(--ambar),var(--verde));opacity:.55}
+.rango .m{position:absolute;top:18px;transform:translateX(-50%);text-align:center;font-size:9.5px;color:var(--gris);white-space:nowrap}
+.rango .m i{display:block;width:2px;height:18px;margin:0 auto 2px;background:var(--gris)}
+.rango .m.ult{font-weight:800;color:var(--tinta);transition:left .5s}.rango .m.ult i{width:12px;height:12px;border-radius:50%;background:var(--tinta);margin-top:7px;margin-bottom:7px}
+.rango .m.mio i{background:var(--mio);width:3px}.rango .m.mio{color:var(--mio);font-weight:800}
+.rango .ext{position:absolute;top:58px;font-size:10px;color:var(--gris)}
+.meta{display:flex;justify-content:space-between;font-size:11.5px;color:var(--gris);margin-top:4px}
+/* libro */
+.libro{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.lado h3{font-size:10.5px;color:var(--gris);margin:0 0 4px;text-transform:uppercase;letter-spacing:.4px}
+.p3{display:grid;grid-template-columns:1fr 1fr 1fr;padding:0 8px}.p3 span{text-align:center}.p3 span:first-of-type{text-align:left}.p3 span:last-child{text-align:right}
+.punta{position:relative;padding:7px 8px;border-radius:8px;font-size:12.5px;overflow:hidden;margin-bottom:3px}
+.punta .barra{position:absolute;top:0;bottom:0;opacity:.18;transition:width .4s}
+.compra .barra{right:0;background:var(--verde)}.venta .barra{left:0;background:var(--rojo)}
+.punta span{position:relative}.compra .p{color:var(--verde);font-weight:700}.venta .p{color:var(--rojo);font-weight:700}
+.usd{color:var(--gris);font-size:11px}
+.punta.mia{outline:2px solid var(--mio);outline-offset:-2px}
+.punta.mia::after{content:"TU ORDEN";position:absolute;left:50%;top:-1px;transform:translateX(-50%);font-size:8px;font-weight:900;background:var(--mio);color:#13293d;padding:0 4px;border-radius:0 0 4px 4px}
+.totlado{display:flex;justify-content:space-between;font-size:11px;color:var(--gris);padding:4px 8px 0;border-top:1px solid var(--linea);margin-top:2px}
+.spread{text-align:center;font-size:11px;color:var(--gris);margin-top:6px}
+/* operaciones en vivo */
+.ops{max-height:230px;overflow:auto}
+.op{display:grid;grid-template-columns:70px 1fr 1fr 1.15fr;font-size:12.5px;padding:5px 2px;border-bottom:1px solid var(--linea)}
+.op.nueva{animation:entra .5s}.op.ballena{background:var(--ambarBg)}
+@keyframes entra{from{background:var(--azulBg)}to{background:transparent}}
+.op span:last-child{text-align:right}
+/* velas */
+.periodos{display:flex;gap:4px;margin-bottom:6px}
+.periodos button{flex:1;border:1px solid var(--linea);background:var(--card2);color:var(--gris);font-weight:800;font-size:11.5px;padding:5px 0;border-radius:8px}
+.periodos button.on{background:var(--tinta);color:var(--card);border-color:var(--tinta)}
+/* posición, órdenes, historial */
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.kpi{background:var(--card2);border-radius:10px;padding:8px}.kpi small{display:block;font-size:10px;color:var(--gris);font-weight:700;text-transform:uppercase}.kpi b{font-size:14px}
+.orden{display:flex;align-items:center;gap:8px;padding:9px 4px;border-bottom:1px solid var(--linea);font-size:13px}
+.estado{font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:99px;white-space:nowrap}
+.estado.pend{background:var(--ambarBg);color:var(--ambar)}.estado.ejec{background:var(--verdeBg);color:var(--verde)}.estado.parc{background:var(--azulBg);color:var(--azul)}.estado.canc{background:var(--card2);color:var(--gris)}
+.hist{display:grid;grid-template-columns:70px 1.2fr 1fr 1fr;font-size:12.5px;padding:7px 2px;border-bottom:1px solid var(--linea);align-items:center}
+.hist span:nth-child(n+3){text-align:right}
+.vacio{color:var(--gris);font-size:12.5px;padding:8px 2px}
+.nota{font-size:11.5px;color:var(--gris);line-height:1.5;margin-top:8px}
+.nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--linea);display:flex;justify-content:space-around;padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
+.nav button{border:0;background:none;color:var(--gris);font-size:11px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px}
+.nav button i{font-style:normal;font-size:18px}
+@media (min-width:900px){ .nav{display:none} .app{padding-bottom:30px} }
+.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--card2);color:var(--tinta);border:1px solid var(--linea);padding:10px 16px;border-radius:12px;font-weight:700;z-index:40;box-shadow:0 8px 20px rgba(0,0,0,.3);max-width:90vw}
+</style>
+</head>
+<body>
+
+<!-- ═════════ 1 · INGRESO ═════════ -->
+<div class="app" id="pIngreso">
+  <div class="ingreso">
+    <h1>IOL en vivo</h1>
+    <p>Usuario y contraseña de InvertirOnline. La contraseña <b>no se guarda</b>: se usa una vez para pedir un permiso temporal.</p>
+    <label class="campo"><span>Usuario (el de 6 caracteres, no el mail)</span><input id="iUsu" autocomplete="username" autocapitalize="off"></label>
+    <label class="campo"><span>Contraseña</span><input id="iCla" type="password" autocomplete="current-password"></label>
+    <label class="campo" id="campoPuente"><span>Puente (dirección de tu worker de Cloudflare)</span><input id="iPuente" placeholder="https://iol-puente.….workers.dev" autocapitalize="off"></label>
+    <label class="chk"><input type="checkbox" id="iMantener" checked> <span>Mantener sesión <b id="hTxt">4 horas</b> en este dispositivo (huella o PIN para volver a entrar)</span></label>
+    <button class="btn" id="bEntrar">Entrar</button>
+    <div class="error" id="eIngreso"></div>
+  </div>
+</div>
+
+<!-- ═════════ 2 · PIN (elegir) / DESBLOQUEO ═════════ -->
+<div class="app oculto" id="pPin">
+  <div class="ingreso" style="text-align:center">
+    <h1 id="pinTit"></h1>
+    <p id="pinSub"></p>
+    <button class="huella oculto" id="bHuella" title="Huella">👆</button>
+    <div class="pin" id="pinPts"></div>
+    <div class="teclado" id="teclado"></div>
+    <div class="error" id="ePin"></div>
+    <button class="btn sec" id="bOtraVez">Entrar con contraseña</button>
+  </div>
+</div>
+
+<!-- ═════════ 3 · PANEL ═════════ -->
+<div class="app oculto" id="pPanel">
+  <div class="top">
+    <h1><span class="vivo" id="luz"></span>IOL en vivo</h1>
+    <span class="sesion num" id="sesion"></span>
+    <button class="ico" id="bBloq" title="Bloquear">🔒</button>
+    <button class="ico" id="bAjustes" title="Ajustes">⚙</button>
+  </div>
+  <div class="lectura">Etapa 2 · SOLO LECTURA: todavía no se pueden cargar ni cancelar órdenes</div>
+  <div id="avisos"></div>
+  <div class="saldos" id="saldos"></div>
+  <div class="favs" id="favs"></div>
+
+  <div class="grilla">
+    <div class="col">
+      <div class="card">
+        <div class="activo"><div><div class="tk" id="tk">—</div><div class="desc" id="desc"></div></div>
+          <div class="plazo" id="plazo"><button data-p="T0">T0</button><button data-p="T1" class="on">T1</button></div></div>
+        <div><span class="precio num" id="precio">—</span><span class="var num" id="var"></span></div>
+        <div class="ohlc" id="ohlc"></div>
+        <div class="rango" id="rango"></div>
+        <div class="meta"><span id="vol"></span><span id="act"></span></div>
+      </div>
+      <div class="card"><h2><span>Libro de órdenes · 5 puntas</span><span class="s" id="libroHora"></span></h2>
+        <div class="libro">
+          <div class="lado compra"><h3 class="p3"><span>Cant.</span><span id="hMonB">Monto</span><span>Compra</span></h3><div id="bids"></div></div>
+          <div class="lado venta"><h3 class="p3"><span>Venta</span><span id="hMonA">Monto</span><span>Cant.</span></h3><div id="asks"></div></div></div>
+        <div class="spread num" id="spread"></div></div>
+      <div class="card"><h2><span>Operaciones en vivo</span><span class="s num" id="nOps"></span></h2>
+        <div class="op" style="color:var(--gris);font-size:10.5px;font-weight:700"><span>HORA</span><span>PRECIO</span><span>CANT.</span><span>MONTO</span></div>
+        <div class="ops" id="ops"><div class="vacio">Esperando operaciones…</div></div>
+        <div class="nota">Desde que abriste la app (la API no da las anteriores del día). Verde = la inició un comprador (tomó la punta vendedora) · rojo = un vendedor · gris = no se sabe.</div></div>
+    </div>
+    <div class="col">
+      <div class="card"><h2><span>Mis órdenes de hoy</span><span class="s">se revisa cada 5 s</span></h2><div id="ordenes"><div class="vacio">Leyendo…</div></div></div>
+      <div class="card"><h2><span>Histórico · velas diarias</span></h2>
+        <div class="periodos" id="periodos"></div><svg id="velas" viewBox="0 0 440 190" width="100%"></svg>
+        <div class="nota">La vela de hoy se mueve en vivo. Línea punteada = precio de tus órdenes pendientes.</div></div>
+      <div class="card"><h2><span>Mi posición</span><span class="s" id="posCta"></span></h2><div class="kpis" id="pos"></div></div>
+      <div class="card"><h2><span>Mis operaciones con este activo</span><span class="s" id="histN"></span></h2><div id="histOps"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════ 4 · AJUSTES ═════════ -->
+<div class="app oculto" id="pAjustes">
+  <div class="top"><button class="ico" id="bVolver">‹</button><h1>Ajustes</h1></div>
+  <div class="card" style="max-width:520px">
+    <label class="campo"><span>Duración de la sesión (desde que ponés la contraseña)</span><select id="aHoras"><option value="1">1 hora</option><option value="2">2 horas</option><option value="4">4 horas</option><option value="6">6 horas</option><option value="8">8 horas</option></select></label>
+    <label class="campo"><span>Marcar como 🐋 las operaciones de (en US$; en pesos se pasa al dólar MEP del día)</span><select id="aBallena"><option>10000</option><option>20000</option><option>50000</option><option>100000</option></select></label>
+    <label class="campo"><span>Puente (dirección de tu worker de Cloudflare)</span><input id="aPuente" autocapitalize="off"></label>
+    <label class="campo"><span>Favoritos (separados por coma)</span><input id="aFavs" autocapitalize="characters"></label>
+    <button class="btn" id="bGuardar">Guardar</button>
+    <button class="btn sec" id="bSalir">Salir y borrar la sesión de este dispositivo</button>
+    <p class="nota">Favoritos: también podés tocar «＋» en la barra o mantener apretado uno para quitarlo. La lista empieza con lo que tenés en cartera.</p>
+  </div>
+</div>
+
+<nav class="nav oculto" id="nav"><button data-n="arriba"><i>📈</i>Activo</button><button data-n="ordenes"><i>📋</i>Órdenes</button><button data-n="pos"><i>💼</i>Posición</button><button data-n="ajustes"><i>⚙</i>Ajustes</button></nav>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════════
+   0 · CONFIGURACIÓN, ESTADO Y AYUDAS
+   ═══════════════════════════════════════════════════════════════════════════ */
+const WSS = 'wss://stream-marketdata.invertironline.com';
+const MERCADO = 'BCBA';
+const $ = id => document.getElementById(id);
+const LS = {                                                       // almacenamiento local, siempre con try/catch
+  get(k, d) { try { const v = localStorage.getItem('iol.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('iol.' + k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem('iol.' + k); } catch (e) {} }
+};
+const AJ = Object.assign({ horas: 4, ballena: 20000, puente: '', favs: null }, LS.get('ajustes', {}));
+const nf = (x, d = 2) => (x === null || x === undefined || isNaN(x)) ? '—' : Number(x).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const ent = x => (x === null || x === undefined || isNaN(x)) ? '—' : Math.round(x).toLocaleString('es-AR');
+const decs = p => p >= 1000 ? 0 : p >= 1 ? 2 : 4;
+const hoyTxt = (d = new Date()) => d.toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' });   // yyyy-MM-dd
+const ver = id => ['pIngreso', 'pPin', 'pPanel', 'pAjustes'].forEach(p => $(p).classList.toggle('oculto', p !== id));
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+
+let TOKEN = null, REFRESH = null, EXPIRA = 0;                     // permisos: SOLO en memoria
+let LLAVES = null;                                                 // llaves AES de la sesión guardada (en memoria mientras está desbloqueada)
+let TK = null, PLAZO = 'T1';                                       // activo y plazo en pantalla
+const Q = {};                                                      // datos por activo: cotización, puntas, libro, tipo
+let POS = [], OPS_HOY = [], SALDOS = null, MEP = null;
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   1 · API (REST) A TRAVÉS DEL PUENTE
+   Toda respuesta viene en un «sobre» { meta, data, error }: se devuelve data.
+   Si el permiso venció (401), se renueva una vez y se reintenta.
+   ═══════════════════════════════════════════════════════════════════════════ */
+async function api(ruta, opc = {}, reintento = true) {
+  if (!AJ.puente) throw new Error('Falta la dirección del puente (Ajustes).');
+  const r = await fetch(AJ.puente + ruta, { ...opc, headers: { 'Content-Type': 'application/json', ...(TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}), ...(opc.headers || {}) } });
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401 && reintento && REFRESH && ruta !== '/auth/token') { await renovar(); return api(ruta, opc, false); }
+  if (!r.ok) throw new Error((j && j.error && j.error.message) || ('HTTP ' + r.status));
+  return j && 'data' in j && j.meta ? j.data : j;
+}
+const lista = x => Array.isArray(x) ? x : (x && (x.items || x.data || x.positions || x.operations)) || [];
+
+/* Ingreso con usuario y contraseña → permiso (15–20 min) + permiso para renovar (30 días) */
+async function ingresar(usu, cla) {
+  const d = await api('/auth/token', { method: 'POST', body: JSON.stringify({ grant_type: 'password', username: usu, password: cla }) }, false);
+  usarPermiso(d);
+}
+function usarPermiso(d) {
+  TOKEN = d.access_token; REFRESH = d.refresh_token || REFRESH;
+  EXPIRA = Date.now() + (Number(d.expires_in) || 900) * 1000;
+}
+/* Renovar el permiso antes de que venza (y volver a guardar el nuevo «refresh» encriptado) */
+let renovando = null;
+async function renovar() {
+  if (renovando) return renovando;
+  renovando = (async () => {
+    const d = await api('/auth/token', { method: 'POST', body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: REFRESH }) }, false);
+    usarPermiso(d);
+    if (LLAVES) await guardarSesion(LLAVES);
+  })().finally(() => renovando = null);
+  return renovando;
+}
+setInterval(() => { if (TOKEN && EXPIRA - Date.now() < 90000) renovar().catch(e => console.warn('renovar', e)); }, 30000);
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   2 · SESIÓN GUARDADA (encriptada) · PIN y HUELLA
+   Se guarda: { vence, pin: {sal, iv, ct}, bio: {id, iv, ct} | null }. ct = refresh token encriptado (AES-GCM).
+   Llave del PIN: PBKDF2 (250.000 vueltas). Llave de la huella: secreto PRF del lector biométrico.
+   ═══════════════════════════════════════════════════════════════════════════ */
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
+const deb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const azar = n => crypto.getRandomValues(new Uint8Array(n));
+const SAL_PRF = new TextEncoder().encode('iol-en-vivo · llave de sesión v1');
+async function llavePIN(pin, sal) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: sal, iterations: 250000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+const llaveBio = secreto => crypto.subtle.importKey('raw', secreto, 'AES-GCM', false, ['encrypt', 'decrypt']);
+async function cifrar(llave, texto) { const iv = azar(12); return { iv: b64(iv), ct: b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, llave, new TextEncoder().encode(texto))) }; }
+async function descifrar(llave, o) { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deb64(o.iv) }, llave, deb64(o.ct))); }
+
+/* LLAVES = { pin: {llave, sal}, bio: {llave, id} | null } */
+/* Guarda el «refresh» con las llaves que estén en memoria. Si se desbloqueó con una sola (PIN o huella),
+   la otra copia queda como estaba (si IOL cambió el refresh, esa copia ya no sirve y se usa la otra). */
+async function guardarSesion(L) {
+  const s = LS.get('sesion', null); if (!s || !REFRESH) return;
+  if (L.pin && L.pin.llave) s.pin = { sal: b64(L.pin.sal), ...(await cifrar(L.pin.llave, REFRESH)) };
+  if (L.bio && L.bio.llave) s.bio = { id: L.bio.id, ...(await cifrar(L.bio.llave, REFRESH)) };
+  else if (L.bio === null) s.bio = null;
+  LS.set('sesion', s);
+}
+const sesionVigente = () => { const s = LS.get('sesion', null); return s && s.vence > Date.now() ? s : null; };
+function borrarSesion() { LS.del('sesion'); LS.del('fallos'); LLAVES = null; TOKEN = REFRESH = null; }
+
+/* Huella: crear la credencial del lector (una vez por sesión guardada) y sacar el secreto PRF */
+async function huellaCrear() {
+  if (!window.PublicKeyCredential) return null;
+  try {
+    const cred = await navigator.credentials.create({ publicKey: {
+      rp: { name: 'IOL en vivo', id: location.hostname }, user: { id: azar(16), name: 'iol-en-vivo', displayName: 'IOL en vivo' },
+      challenge: azar(32), pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+      extensions: { prf: { eval: { first: SAL_PRF } } } } });
+    const id = b64(cred.rawId);
+    let sec = cred.getClientExtensionResults().prf?.results?.first;
+    if (!sec) sec = await huellaSecreto(id);                       // algunos equipos lo dan recién al usarla
+    return sec ? { id, llave: await llaveBio(sec) } : null;
+  } catch (e) { console.warn('huella', e); return null; }
+}
+async function huellaSecreto(id) {
+  const a = await navigator.credentials.get({ publicKey: { challenge: azar(32), rpId: location.hostname, userVerification: 'required',
+    allowCredentials: [{ type: 'public-key', id: deb64(id) }], extensions: { prf: { eval: { first: SAL_PRF } } } } });
+  return a.getClientExtensionResults().prf?.results?.first || null;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   3 · PANTALLAS DE INGRESO, PIN Y DESBLOQUEO
+   ═══════════════════════════════════════════════════════════════════════════ */
+$('iPuente').value = AJ.puente; $('campoPuente').classList.toggle('oculto', !!AJ.puente);
+$('hTxt').textContent = AJ.horas + (AJ.horas === 1 ? ' hora' : ' horas');
+$('bEntrar').onclick = async () => {
+  const usu = $('iUsu').value.trim(), cla = $('iCla').value;
+  if ($('iPuente').value.trim()) { AJ.puente = $('iPuente').value.trim().replace(/\/+$/, ''); LS.set('ajustes', AJ); }
+  if (!usu || !cla) return $('eIngreso').textContent = 'Faltan usuario o contraseña.';
+  $('bEntrar').disabled = true; $('bEntrar').textContent = 'Entrando…'; $('eIngreso').textContent = '';
+  try {
+    await ingresar(usu, cla);
+    $('iCla').value = '';                                          // la contraseña se descarta
+    LS.set('usuario', usu);
+    if ($('iMantener').checked) { LS.del('fallos'); LS.set('sesion', { vence: Date.now() + AJ.horas * 3600e3 }); pinModo('elegir'); }
+    else { LS.del('sesion'); abrirPanel(); }
+  } catch (e) { $('eIngreso').textContent = 'No pude entrar: ' + e.message + '. Revisá usuario, contraseña y puente.'; }
+  finally { $('bEntrar').disabled = false; $('bEntrar').textContent = 'Entrar'; }
+};
+let PIN = '', MODO = 'elegir', PIN1 = '', OCUPADO = false;
+function pinModo(m) {
+  MODO = m; PIN = ''; $('ePin').textContent = '';
+  const s = LS.get('sesion', null);
+  $('pinTit').textContent = m === 'elegir' ? 'Elegí un PIN de 4 dígitos' : m === 'repetir' ? 'Repetí el PIN' : 'Desbloquear';
+  $('pinSub').textContent = m === 'desbloquear' ? 'Huella o PIN. La sesión vence a las ' + new Date(s.vence).toLocaleTimeString('es-AR').slice(0, 5) + '.' :
+    'Lo usás si la huella no está disponible. 3 errores = se borra la sesión de este dispositivo.';
+  $('bHuella').classList.toggle('oculto', !(m === 'desbloquear' && s && s.bio));
+  $('bOtraVez').classList.toggle('oculto', m !== 'desbloquear');
+  pintarPin(); ver('pPin');
+  if (m === 'desbloquear' && s && s.bio) setTimeout(() => $('bHuella').click(), 300);   // ofrece la huella enseguida
+}
+function pintarPin() {
+  $('pinPts').innerHTML = [0, 1, 2, 3].map(i => `<i class="${i < PIN.length ? 'on' : ''}"></i>`).join('');
+  $('teclado').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => `<button ${k === '' ? 'style="visibility:hidden"' : ''} data-k="${k}">${k}</button>`).join('');
+  $('teclado').querySelectorAll('button').forEach(b => b.onclick = () => {
+    if (OCUPADO) return;                                          // mientras verifica, no se aceptan más toques
+    const k = b.dataset.k; if (k === '⌫') PIN = PIN.slice(0, -1); else if (PIN.length < 4) PIN += k;
+    pintarPin();
+    if (PIN.length === 4) { OCUPADO = true; setTimeout(async () => { try { await pinListo(); } finally { OCUPADO = false; } }, 150); } });
+}
+async function pinListo() {
+  if (MODO === 'elegir') { PIN1 = PIN; return pinModo('repetir'); }
+  if (MODO === 'repetir') {
+    if (PIN !== PIN1) { toast('No coinciden: elegilo de nuevo'); return pinModo('elegir'); }
+    $('pinSub').textContent = 'Guardando… (si tu equipo tiene huella, te la va a pedir)';
+    const sal = azar(16), L = { pin: { sal, llave: await llavePIN(PIN, sal) }, bio: await huellaCrear() };
+    LLAVES = L; await guardarSesion(L);
+    toast(L.bio ? 'Sesión guardada · huella activada' : 'Sesión guardada con PIN');
+    return abrirPanel();
+  }
+  // desbloquear con PIN
+  const s = sesionVigente(); if (!s) { borrarSesion(); return ver('pIngreso'); }
+  try {
+    const llave = await llavePIN(PIN, deb64(s.pin.sal));
+    REFRESH = await descifrar(llave, s.pin);
+    LS.del('fallos');
+    LLAVES = { pin: { sal: deb64(s.pin.sal), llave }, bio: null };
+    if (s.bio) LLAVES.bio = { id: s.bio.id, llave: null };      // la copia de la huella queda como estaba
+    await reanudar();
+  } catch (e) {
+    const f = (LS.get('fallos', 0) || 0) + 1; LS.set('fallos', f);
+    if (f >= 3) { borrarSesion(); toast('3 PIN equivocados: se borró la sesión'); return ver('pIngreso'); }
+    PIN = ''; pintarPin(); $('ePin').textContent = 'PIN equivocado · quedan ' + (3 - f) + ' intentos';
+  }
+}
+$('bHuella').onclick = async () => {
+  const s = sesionVigente(); if (!s || !s.bio) return;
+  try {
+    const sec = await huellaSecreto(s.bio.id); if (!sec) throw new Error('sin secreto');
+    const llave = await llaveBio(sec);
+    REFRESH = await descifrar(llave, s.bio);
+    LLAVES = { pin: null, bio: { id: s.bio.id, llave } };        // la copia del PIN queda como estaba
+    await reanudar();
+  } catch (e) { $('ePin').textContent = 'La huella no funcionó: usá el PIN.'; }
+};
+$('bOtraVez').onclick = () => { borrarSesion(); ver('pIngreso'); };
+/* Con el «refresh» recuperado: pedir un permiso nuevo y entrar */
+async function reanudar() {
+  try { await renovar(); abrirPanel(); }
+  catch (e) { borrarSesion(); toast('La sesión venció en IOL: entrá con la contraseña'); ver('pIngreso'); }
+}
+
+/* Bloqueo: manual (🔒) o después de 5 minutos en segundo plano */
+function bloquear() {
+  TOKEN = null; REFRESH = null; LLAVES = null; cerrarVivo();
+  $('nav').classList.add('oculto');
+  if (sesionVigente()) pinModo('desbloquear'); else { borrarSesion(); ver('pIngreso'); }
+}
+$('bBloq').onclick = bloquear;
+let oculto = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) oculto = Date.now();
+  else if (TOKEN && oculto && Date.now() - oculto > 5 * 60e3) bloquear();
+  else if (TOKEN) { refrescarTodo(); if (!WS || WS.readyState > 1) conectarVivo(); }
+});
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   4 · PANEL: arranque y actualizaciones periódicas
+   ═══════════════════════════════════════════════════════════════════════════ */
+let relojes = [];
+async function abrirPanel() {
+  ver('pPanel'); $('nav').classList.remove('oculto');
+  await Promise.allSettled([leerSaldos(), leerPosiciones()]);
+  if (!AJ.favs) { AJ.favs = POS.map(p => p.instrument && p.instrument.symbol).filter(Boolean).slice(0, 12); if (!AJ.favs.length) AJ.favs = ['AL30D']; LS.set('ajustes', AJ); }
+  if (!TK) TK = AJ.favs[0];
+  pintarFavs(); await elegirActivo(TK);
+  leerOrdenesHoy(); conectarVivo();
+  relojes.forEach(clearInterval);
+  relojes = [setInterval(() => { if (TOKEN && !document.hidden) leerOrdenesHoy(); }, 5000),
+             setInterval(() => { if (TOKEN && !document.hidden) leerSaldos(); }, 30000),
+             setInterval(() => { if (TOKEN && !document.hidden) { leerPosiciones(); leerCotizacion(TK); } }, 60000),
+             setInterval(pintarSesion, 15000)];
+  pintarSesion();
+}
+function refrescarTodo() { leerSaldos(); leerPosiciones(); leerOrdenesHoy(); if (TK) leerCotizacion(TK); }
+function pintarSesion() { const s = LS.get('sesion', null);
+  $('sesion').textContent = s ? 'sesión hasta ' + new Date(s.vence).toLocaleTimeString('es-AR').slice(0, 5) : 'sin sesión guardada';
+  if (s && s.vence < Date.now()) { borrarSesion(); bloquear(); } }
+
+/* ── Saldos: disponible y comprometido en T1 (AR: pesos y dólares MEP · EE.UU.: dólares cable) ── */
+async function leerSaldos() {
+  try {
+    const [ar, us] = await Promise.all([api('/broker/accounts/AR/balances'), api('/broker/accounts/US/balances').catch(() => null)]);
+    SALDOS = { ar, us }; pintarSaldos();
+  } catch (e) { console.warn('saldos', e); }
+}
+function pintarSaldos() {
+  if (!SALDOS) return;
+  const c = (o, k) => o && o[k] ? o[k][PLAZO.toLowerCase()] : null;
+  const f = (n, m, o) => `<div class="saldo"><small>${n} · disponible ${PLAZO}</small><b class="num">${m} ${ent(c(o, 'available'))}</b><span class="num">comprometido ${ent(c(o, 'committed'))}</span></div>`;
+  $('saldos').innerHTML = f('US$ MEP', 'US$', SALDOS.ar && SALDOS.ar.usd) + f('US$ cable', 'US$', SALDOS.us && SALDOS.us.usd) + f('Pesos', '$', SALDOS.ar && SALDOS.ar.ars);
+}
+
+/* ── Posiciones ── */
+async function leerPosiciones() {
+  try { POS = lista(await api('/broker/accounts/AR/positions?valuation_currency=MEP'));
+    POS.forEach(p => { const s = p.instrument && p.instrument.symbol; if (s) tipoDe(s, p.instrument); });
+    pintarPos(); } catch (e) { console.warn('posiciones', e); }
+}
+/* Tipo de activo → cómo se calcula el monto: bonos y ON cotizan cada 100 nominales; acciones y Cedears por unidad */
+function tipoDe(s, inst) {
+  const q = Q[s] = Q[s] || {};
+  if (inst) { const t = [inst.type, inst.asset_class, inst.asset_type, inst.name, inst.description].filter(Boolean).join(' ');
+    q.por100 = /bono|obligac|t[ií]tulo|letra|bond|fixed|deuda|renta fija|\bON\b/i.test(t); q.nombre = inst.name || q.nombre; }
+  return q;
+}
+const por100 = s => { const q = Q[s] || {}; return q.por100 !== undefined ? q.por100 : /^(AL|GD|AE|TX|TZ|BP|S\d)|[A-Z0-9]{3,4}[DCO]$/.test(s); };
+const montoDe = (s, p, c) => p * c / (por100(s) ? 100 : 1);
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   5 · FAVORITOS Y CAMBIO DE ACTIVO
+   ═══════════════════════════════════════════════════════════════════════════ */
+function pintarFavs() {
+  $('favs').innerHTML = AJ.favs.map(s => { const q = Q[s] && Q[s].cot, v = q && q.change ? q.change.percent : null;
+    return `<div class="fav ${s === TK ? 'on' : ''}" data-t="${s}"><b>${s}</b><span class="num">${q ? nf(q.prices.current, decs(q.prices.current)) : '…'}</span> <span class="num" style="color:${v >= 0 ? 'var(--verde)' : 'var(--rojo)'}">${v === null ? '' : (v >= 0 ? '+' : '') + nf(v) + '%'}</span></div>`; }).join('') +
+    '<div class="fav mas" id="fMas">＋</div>';
+  document.querySelectorAll('.fav[data-t]').forEach(f => {
+    f.onclick = () => elegirActivo(f.dataset.t);
+    let t; f.onpointerdown = () => t = setTimeout(() => { if (confirm('¿Quitar ' + f.dataset.t + ' de favoritos?')) { AJ.favs = AJ.favs.filter(x => x !== f.dataset.t); LS.set('ajustes', AJ); pintarFavs(); suscribirFavs(); } }, 700);
+    f.onpointerup = f.onpointerleave = () => clearTimeout(t); });
+  $('fMas').onclick = () => { const s = (prompt('Ticker (ej. TLCTD, AL30D, GGAL):') || '').trim().toUpperCase();
+    if (s && !AJ.favs.includes(s)) { AJ.favs.push(s); LS.set('ajustes', AJ); pintarFavs(); suscribirFavs(); elegirActivo(s); } };
+}
+async function elegirActivo(s) {
+  const viejo = TK; TK = s; OPS_VIVO = [];
+  $('ops').innerHTML = '<div class="vacio">Esperando operaciones…</div>'; $('nOps').textContent = '';
+  pintarFavs(); pintarPos();
+  if (!Q[s] || Q[s].por100 === undefined) { try { tipoDe(s, await api('/broker/assets/' + encodeURIComponent(s))); } catch (e) {} }
+  await leerCotizacion(s);
+  leerLibroREST(s); leerVelas(s); leerHistorial(s);
+  suscribirLibro(viejo, s);
+}
+document.querySelectorAll('#plazo button').forEach(b => b.onclick = () => {
+  const viejo = PLAZO; PLAZO = b.dataset.p; document.querySelectorAll('#plazo button').forEach(x => x.classList.toggle('on', x === b));
+  suscribirFavs(viejo); elegirActivo(TK); pintarSaldos(); });
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   6 · COTIZACIÓN, DÍA Y BARRA DE RANGO
+   ═══════════════════════════════════════════════════════════════════════════ */
+async function leerCotizacion(s) {
+  try { const c = await api(`/broker/market-data/${encodeURIComponent(s)}/quote?market=${MERCADO}&term=${PLAZO}`);
+    const q = Q[s] = Q[s] || {}; q.cot = c;
+    if (s === TK) pintarActivo(); pintarFavs();
+  } catch (e) { if (s === TK) { $('tk').textContent = s; $('desc').textContent = '⚠ ' + e.message; } }
+}
+let ULT = null;
+function pintarActivo() {
+  const q = Q[TK] || {}, c = q.cot; if (!c) return;
+  const p = c.prices, d = decs(p.current || p.previous_close), m = c.currency === 'ARS' ? '$' : 'US$';
+  $('tk').textContent = TK; $('desc').textContent = [q.nombre, c.currency === 'ARS' ? 'en pesos' : 'en dólares', por100(TK) ? 'precio c/100 VN' : '', c.lot_size ? 'lámina ' + ent(c.lot_size) : ''].filter(Boolean).join(' · ');
+  const el = $('precio'); el.textContent = m + ' ' + nf(p.current, d);
+  if (ULT !== null && ULT !== p.current) { el.classList.remove('sube', 'baja'); void el.offsetWidth; el.classList.add(p.current > ULT ? 'sube' : 'baja'); }
+  ULT = p.current;
+  const v = p.previous_close ? (p.current / p.previous_close - 1) * 100 : null;
+  $('var').textContent = v === null ? '' : (v >= 0 ? '+' : '') + nf(v) + ' %'; $('var').style.color = v >= 0 ? 'var(--verde)' : 'var(--rojo)';
+  $('ohlc').innerHTML = [['Apertura', p.open], ['Máximo', p.high], ['Mínimo', p.low], ['Cierre ant.', p.previous_close]]
+    .map(x => `<div><small>${x[0]}</small><b class="num">${x[1] ? nf(x[1], d) : '—'}</b></div>`).join('');
+  // barra de rango: mínimo → máximo del día, con apertura, cierre anterior, último y mis órdenes pendientes
+  const mias = OPS_HOY.filter(o => o.symbol === TK && o.vivo);
+  const vals = [p.low, p.high, p.previous_close, p.current].concat(mias.map(o => o.precio)).filter(x => x > 0);
+  const lo = Math.min(...vals), hi = Math.max(...vals), X = x => ((x - lo) / (hi - lo || 1) * 100).toFixed(1) + '%';
+  $('rango').innerHTML = !vals.length ? '' : `<div class="linea"></div>
+    ${p.open ? `<div class="m" style="left:${X(p.open)}"><i></i>apert.</div>` : ''}
+    ${p.previous_close ? `<div class="m" style="left:${X(p.previous_close)};top:22px"><i style="height:26px"></i>cierre ant.</div>` : ''}
+    ${mias.map(o => `<div class="m mio" style="left:${X(o.precio)};top:20px"><i style="height:38px"></i>tu ${o.compra ? 'compra' : 'venta'}</div>`).join('')}
+    <div class="m ult" style="left:${X(p.current)};top:-2px">${nf(p.current, d)}<i></i></div>
+    <span class="ext num" style="left:0">mín ${nf(lo, d)}</span><span class="ext num" style="right:0">máx ${nf(hi, d)}</span>`;
+  $('vol').textContent = c.volume ? 'vol. ' + ent(c.volume.shares) + ' · ' + m + ' ' + ent(c.volume.amount) : '';
+  $('act').textContent = c.last_updated ? 'act. ' + new Date(c.last_updated).toLocaleTimeString('es-AR') : '';
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   7 · LIBRO DE ÓRDENES (REST al cambiar de activo; después, en vivo)
+   ═══════════════════════════════════════════════════════════════════════════ */
+async function leerLibroREST(s) {
+  try { const d = await api(`/broker/market-data/${encodeURIComponent(s)}/depth?market=${MERCADO}&term=${PLAZO}`);
+    const q = Q[s] = Q[s] || {};
+    q.libro = { bids: (d.bids || []).map(x => ({ p: x.price, c: x.size })), asks: (d.asks || []).map(x => ({ p: x.price, c: x.size })), hora: new Date() };
+    if (s === TK) pintarLibro();
+  } catch (e) { console.warn('libro', e); }
+}
+function pintarLibro() {
+  const q = Q[TK] || {}, L = q.libro; if (!L) return;
+  const c = q.cot, m = c && c.currency === 'ARS' ? '$' : 'US$', d = decs((L.bids[0] || L.asks[0] || { p: 1 }).p);
+  const max = Math.max(1, ...L.bids.concat(L.asks).map(x => x.c));
+  const mias = OPS_HOY.filter(o => o.symbol === TK && o.vivo);
+  const esMia = (x, compra) => mias.some(o => o.compra === compra && Math.abs(o.precio - x.p) < 1e-6);
+  const tot = A => A.reduce((s, x) => s + montoDe(TK, x.p, x.c), 0);
+  $('hMonB').textContent = $('hMonA').textContent = m;
+  $('bids').innerHTML = L.bids.map(x => `<div class="punta p3 ${esMia(x, true) ? 'mia' : ''}"><i class="barra" style="width:${x.c / max * 100}%"></i><span class="num">${ent(x.c)}</span><span class="num usd">${ent(montoDe(TK, x.p, x.c))}</span><span class="p num">${nf(x.p, d)}</span></div>`).join('') +
+    `<div class="totlado num"><span>Total</span><span>${m} ${ent(tot(L.bids))}</span></div>`;
+  $('asks').innerHTML = L.asks.map(x => `<div class="punta p3 ${esMia(x, false) ? 'mia' : ''}"><i class="barra" style="width:${x.c / max * 100}%"></i><span class="p num">${nf(x.p, d)}</span><span class="num usd">${ent(montoDe(TK, x.p, x.c))}</span><span class="num">${ent(x.c)}</span></div>`).join('') +
+    `<div class="totlado num"><span>Total</span><span>${m} ${ent(tot(L.asks))}</span></div>`;
+  const b = L.bids[0], a = L.asks[0];
+  $('spread').textContent = b && a ? 'diferencia entre puntas ' + nf(a.p - b.p, d) + ' (' + nf((a.p - b.p) / a.p * 100) + ' %)' : 'sin puntas de un lado';
+  $('libroHora').textContent = L.hora ? L.hora.toLocaleTimeString('es-AR') : '';
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   8 · CANAL EN VIVO (directo a IOL)
+   quotes + trades: todos los favoritos (hasta 50) · order_book: solo el activo en pantalla (1 por conexión)
+   ═══════════════════════════════════════════════════════════════════════════ */
+let WS = null, PING = null, LISTO = false, ESPERA = 1000;
+const clave = s => `${s}|${MERCADO}|${PLAZO}`;
+function conectarVivo() {
+  cerrarVivo(); if (!TOKEN) return;
+  WS = new WebSocket(WSS); LISTO = false; $('luz').className = 'vivo';
+  WS.onopen = () => WS.send(JSON.stringify({ action: 'auth_token', token: TOKEN }));
+  WS.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.type === 'Success' && m.msg === 'Connected') { LISTO = true; ESPERA = 1000; $('luz').className = 'vivo on';
+      WS.send(JSON.stringify({ action: 'subscribe', quotes: AJ.favs.slice(0, 50).map(clave), trades: AJ.favs.slice(0, 50).map(clave), order_book: TK ? [clave(TK)] : [] }));
+      PING = setInterval(() => WS && WS.readyState === 1 && WS.send(JSON.stringify({ action: 'ping' })), 15000); return; }
+    if (m.type === 'Q') enPuntas(m.msg); else if (m.type === 'B') enLibro(m.msg); else if (m.type === 'T') enOperacion(m.msg);
+    else if (m.code >= 400) console.warn('vivo', m); };
+  WS.onclose = () => { clearInterval(PING); $('luz').className = 'vivo mal';
+    if (TOKEN && !document.hidden) { setTimeout(conectarVivo, ESPERA); ESPERA = Math.min(ESPERA * 2, 30000); } };     // reconecta solo
+}
+function cerrarVivo() { clearInterval(PING); if (WS) { WS.onclose = null; try { WS.close(); } catch (e) {} } WS = null; LISTO = false; }
+const enviar = o => WS && LISTO && WS.readyState === 1 && WS.send(JSON.stringify(o));
+function suscribirLibro(viejo, nuevo) {
+  if (viejo && viejo !== nuevo) enviar({ action: 'unsubscribe', quotes: [], trades: [], order_book: [clave(viejo)] });
+  enviar({ action: 'subscribe', quotes: [clave(nuevo)], trades: [clave(nuevo)], order_book: [clave(nuevo)] });
+}
+function suscribirFavs(plazoViejo) {
+  if (plazoViejo) { conectarVivo(); return; }                    // cambio de plazo: más simple reconectar
+  enviar({ action: 'subscribe', quotes: AJ.favs.slice(0, 50).map(clave), trades: AJ.favs.slice(0, 50).map(clave), order_book: [] });
+}
+/* Q: mejor compra y venta */
+function enPuntas(x) {
+  const q = Q[x.S] = Q[x.S] || {}; q.bb = (x.V || []).find(v => v.T === 'BID'); q.ba = (x.V || []).find(v => v.T === 'OFFER');
+}
+/* B: libro de 5 puntas (llega completo cada vez) */
+function enLibro(x) {
+  if (x.S !== TK || x.T !== PLAZO) return;
+  const q = Q[x.S] = Q[x.S] || {};
+  q.libro = { bids: x.V.filter(v => v.T === 'BID').sort((a, b) => a.N - b.N).map(v => ({ p: v.P, c: v.X })),
+              asks: x.V.filter(v => v.T === 'OFFER').sort((a, b) => a.N - b.N).map(v => ({ p: v.P, c: v.X })), hora: new Date(x.D) };
+  pintarLibro();
+}
+/* T: una operación (P precio · X cantidad de ESTA operación · TS/TP acumulado del día · V variación %) */
+let OPS_VIVO = [];
+function enOperacion(x) {
+  const q = Q[x.S] = Q[x.S] || {};
+  if (q.cot) { const p = q.cot.prices; p.current = x.P; p.high = Math.max(p.high || x.P, x.P); p.low = Math.min(p.low || x.P, x.P);
+    q.cot.change = { ...(q.cot.change || {}), percent: x.V }; if (q.cot.volume) { q.cot.volume.shares = x.TS; q.cot.volume.amount = x.TP; } }
+  if (x.S === TK && x.T === PLAZO) {
+    // quién la inició: si se hizo a la punta vendedora (o más), un comprador; a la compradora (o menos), un vendedor
+    const lado = q.ba && x.P >= q.ba.P ? 'c' : q.bb && x.P <= q.bb.P ? 'v' : null;
+    OPS_VIVO.unshift({ h: new Date(x.D), p: x.P, c: x.X, lado });
+    OPS_VIVO = OPS_VIVO.slice(0, 60); pintarOps(); pintarActivo(); pintarVelasHoy();
+  }
+  pintarFavsLigero();
+}
+let tFav = null; function pintarFavsLigero() { if (!tFav) tFav = setTimeout(() => { tFav = null; pintarFavs(); }, 1500); }
+function pintarOps() {
+  const c = (Q[TK] || {}).cot, ars = c && c.currency === 'ARS', m = ars ? '$ ' : 'US$ ';
+  const umbral = ars ? AJ.ballena * (MEP || 1500) : AJ.ballena;
+  $('nOps').textContent = OPS_VIVO.length + ' desde ' + (OPS_VIVO.length ? OPS_VIVO[OPS_VIVO.length - 1].h.toLocaleTimeString('es-AR').slice(0, 5) : '');
+  $('ops').innerHTML = OPS_VIVO.map((o, i) => { const mt = montoDe(TK, o.p, o.c), big = mt >= umbral;
+    const col = o.lado === 'c' ? 'var(--verde)' : o.lado === 'v' ? 'var(--rojo)' : 'var(--gris)';
+    return `<div class="op num ${i === 0 ? 'nueva' : ''} ${big ? 'ballena' : ''}"><span style="color:var(--gris)">${o.h.toLocaleTimeString('es-AR')}</span><span style="color:${col};font-weight:700">${nf(o.p, decs(o.p))}</span><span>${ent(o.c)}</span><span style="font-weight:${big ? 800 : 400}">${big ? '🐋 ' : ''}${m}${ent(mt)}</span></div>`; }).join('');
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   9 · MIS ÓRDENES DE HOY (todas, cada 5 s) · avisos de cambios
+   ═══════════════════════════════════════════════════════════════════════════ */
+const ESTADOS_FIN = /complet|cancel|reject|rechaz|finish|expir|venc/i;
+function normOp(o) {
+  const pedido = o.order || {}, hecho = o.executed || {};
+  const fin = ESTADOS_FIN.test(o.status || ''), parcial = (hecho.qty || 0) > 0 && (hecho.qty || 0) < (pedido.qty || 0);
+  return { id: o.order_id || o.ticket_id, symbol: o.symbol, compra: /compra|buy/i.test(o.type || ''), estado: o.status || '', vivo: !fin,
+    est: /cancel|reject|rechaz|expir|venc/i.test(o.status || '') ? 'canc' : /complet|finish/i.test(o.status || '') && !parcial ? 'ejec' : parcial ? 'parc' : fin ? 'canc' : 'pend',
+    cant: pedido.qty, hecho: hecho.qty || 0, precio: pedido.price || hecho.price, precioEj: hecho.price, monto: hecho.amount || pedido.amount,
+    fecha: o.execution_date || o.order_date, plazo: o.term, moneda: o.currency };
+}
+let VISTOS = null;
+async function leerOrdenesHoy() {
+  try {
+    const h = hoyTxt(), d = lista(await api(`/broker/accounts/activities/operations?start_date=${h}&end_date=${h}`));
+    const nuevas = d.map(normOp).filter(o => o.symbol);
+    // avisos: órdenes que cambiaron de estado desde la última lectura (o mientras la app estaba cerrada)
+    const antes = VISTOS || LS.get('vistos', {});
+    nuevas.forEach(o => { const a = antes[o.id];
+      if (a && a !== o.est + o.hecho && (o.est === 'ejec' || o.est === 'parc' || o.est === 'canc')) avisar(o); });
+    VISTOS = {}; nuevas.forEach(o => VISTOS[o.id] = o.est + o.hecho); LS.set('vistos', VISTOS);
+    OPS_HOY = nuevas; pintarOrdenes(); if (TK) { pintarLibro(); pintarActivo(); pintarVelasHoy(); }
+  } catch (e) { $('ordenes').innerHTML = '<div class="vacio">⚠ ' + e.message + '</div>'; }
+}
+function avisar(o) {
+  const t = { ejec: '✅ Se ejecutó', parc: '◐ Se ejecutó en parte', canc: '✕ Se canceló' }[o.est];
+  const html = `<div class="aviso"><div>${t} tu ${o.compra ? 'compra' : 'venta'} de <b>${ent(o.est === 'parc' ? o.hecho : o.cant)} ${o.symbol}</b> a <b>${nf(o.precioEj || o.precio, decs(o.precio || 1))}</b>.</div><button>✕</button></div>`;
+  $('avisos').insertAdjacentHTML('afterbegin', html); $('avisos').querySelector('button').onclick = e => e.target.parentElement.remove();
+  if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+}
+function pintarOrdenes() {
+  const E = { pend: 'Pendiente', ejec: 'Ejecutada', parc: 'Parcial', canc: 'Cancelada' };
+  $('ordenes').innerHTML = !OPS_HOY.length ? '<div class="vacio">Sin órdenes hoy.</div>' : OPS_HOY.map(o =>
+    `<div class="orden"><span class="estado ${o.est}">${E[o.est]}${o.est === 'parc' ? ' ' + ent(o.hecho) + '/' + ent(o.cant) : ''}</span>
+      <div style="min-width:0"><b>${o.compra ? 'Compra' : 'Venta'} ${ent(o.cant)} ${o.symbol}</b><div class="num" style="font-size:11.5px;color:var(--gris)">a ${nf(o.precio, decs(o.precio || 1))}${o.plazo ? ' · ' + o.plazo : ''} · ${o.estado}</div></div></div>`).join('') +
+    '<div class="nota">Cargar, mover y cancelar: etapa 3.</div>';
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   10 · VELAS DIARIAS (30 a 365 días) + la vela de hoy en vivo
+   La API puede traer más de una barra por día: se agrupan por fecha (apertura de la primera, cierre de la última).
+   ═══════════════════════════════════════════════════════════════════════════ */
+let PER = LS.get('periodo', 90);
+function pintarPeriodos() {
+  $('periodos').innerHTML = [30, 60, 90, 180, 365].map(d => `<button class="${d === PER ? 'on' : ''}" data-d="${d}">${d}d</button>`).join('');
+  document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { PER = +b.dataset.d; LS.set('periodo', PER); pintarPeriodos(); pintarVelas(); });
+}
+async function leerVelas(s) {
+  const hasta = new Date(), desde = new Date(hasta.getTime() - 400 * 864e5), f = d => hoyTxt(d);
+  try {
+    const L = lista(await api(`/broker/market-data/${encodeURIComponent(s)}/bars?market=${MERCADO}&from=${encodeURIComponent(f(desde) + ' 00:00:00')}&to=${encodeURIComponent(f(hasta) + ' 23:59:59')}`));
+    const dias = {};
+    L.map(b => ({ ...b, t: b.timestamp ? b.timestamp * 1000 : Date.parse(b.datetime) })).sort((a, b) => a.t - b.t).forEach(b => {
+      const k = hoyTxt(new Date(b.t)), d = dias[k];
+      if (!d) dias[k] = { k, o: b.open, h: b.high, l: b.low, c: b.close };
+      else { d.h = Math.max(d.h, b.high); d.l = Math.min(d.l, b.low); d.c = b.close; } });
+    (Q[s] = Q[s] || {}).velas = Object.values(dias).filter(v => v.o > 0 && v.c > 0);
+    if (s === TK) pintarVelas();
+  } catch (e) { $('velas').innerHTML = `<text x="220" y="95" text-anchor="middle" font-size="12" fill="var(--gris)">⚠ ${e.message}</text>`; }
+}
+function pintarVelasHoy() { clearTimeout(pintarVelasHoy.t); pintarVelasHoy.t = setTimeout(pintarVelas, 800); }
+function pintarVelas() {
+  const q = Q[TK] || {}; let V = (q.velas || []).slice();
+  const desde = hoyTxt(new Date(Date.now() - PER * 864e5)), hoy = hoyTxt();
+  V = V.filter(v => v.k >= desde && v.k !== hoy);
+  const p = q.cot && q.cot.prices;
+  if (p && p.current) V.push({ k: hoy, o: p.open || p.current, h: p.high || p.current, l: p.low || p.current, c: p.current, hoy: true });
+  if (!V.length) { $('velas').innerHTML = '<text x="220" y="95" text-anchor="middle" font-size="12" fill="var(--gris)">Sin datos</text>'; return; }
+  const W = 440, H = 190, m = { l: 8, r: 50, t: 10, b: 18 }, n = V.length;
+  const mias = OPS_HOY.filter(o => o.symbol === TK && o.vivo);
+  const lo = Math.min(...V.map(v => v.l)), hi = Math.max(...V.map(v => v.h)), Y = v => m.t + (1 - (v - lo) / (hi - lo || 1)) * (H - m.t - m.b), bw = (W - m.l - m.r) / n;
+  const col = v => v.c >= v.o ? 'var(--verde)' : 'var(--rojo)', d = decs(hi);
+  let s = [0, .5, 1].map(f => { const v = lo + (hi - lo) * f; return `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--linea)"/><text x="${W - m.r + 4}" y="${Y(v) + 3}" font-size="9" fill="var(--gris)">${nf(v, d)}</text>`; }).join('');
+  V.forEach((v, i) => { const x = m.l + i * bw + bw / 2;
+    s += `<line x1="${x}" x2="${x}" y1="${Y(v.h)}" y2="${Y(v.l)}" stroke="${col(v)}"/><rect x="${x - Math.max(bw * .32, .6)}" y="${Y(Math.max(v.o, v.c))}" width="${Math.max(bw * .64, 1.2)}" height="${Math.max(Math.abs(Y(v.o) - Y(v.c)), 1)}" fill="${col(v)}" ${v.hoy ? 'stroke="var(--tinta)" stroke-width="1.2"' : ''}><title>${v.k} · A ${nf(v.o, d)} · M ${nf(v.h, d)} · m ${nf(v.l, d)} · C ${nf(v.c, d)}</title></rect>`; });
+  mias.filter(o => o.precio > lo && o.precio < hi).forEach(o => s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(o.precio)}" y2="${Y(o.precio)}" stroke="var(--mio)" stroke-dasharray="4 3"/><text x="${m.l + 2}" y="${Y(o.precio) - 3}" font-size="9" font-weight="700" fill="var(--mio)">tu ${o.compra ? 'compra' : 'venta'} ${nf(o.precio, d)}</text>`);
+  s += `<text x="${m.l}" y="${H - 4}" font-size="9" fill="var(--gris)">${V[0].k.split('-').reverse().join('/')}</text><text x="${W - m.r}" y="${H - 4}" font-size="9" text-anchor="end" fill="var(--gris)">hoy</text>`;
+  $('velas').innerHTML = s;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   11 · MI POSICIÓN Y MIS OPERACIONES CON EL ACTIVO
+   ═══════════════════════════════════════════════════════════════════════════ */
+function pintarPos() {
+  const p = POS.find(x => x.instrument && x.instrument.symbol === TK);
+  if (!p) { $('pos').innerHTML = '<div class="vacio">No tenés este activo.</div>'; $('posCta').textContent = ''; return; }
+  const m = p.instrument.currency === 'ARS' ? '$ ' : 'US$ ', cb = p.cost_basis || {}, mv = p.market_value || {}, pl = p.profit_loss || {}, av = p.availability || {};
+  const valor = (mv.current_price || 0) * (p.quantity || 0) / (por100(TK) ? 100 : 1);
+  $('posCta').textContent = p.days_held || cb.days_held ? (cb.days_held + ' días') : '';
+  $('pos').innerHTML = [['Tenencia', ent(p.quantity) + (av.quantity_pending ? ' · ' + ent(av.quantity_pending) + ' en órdenes' : '')], ['PPC', m + nf(cb.average_entry_price, decs(cb.average_entry_price || 1))],
+    ['Invertido', m + ent(cb.total_cost)], ['Valor hoy', m + ent(valor)],
+    ['Resultado', `<span style="color:${(pl.unrealized_pl || 0) >= 0 ? 'var(--verde)' : 'var(--rojo)'}">${(pl.unrealized_pl || 0) >= 0 ? '+' : ''}${m}${ent(pl.unrealized_pl)} · ${nf(pl.unrealized_pl_percent)} %</span>`],
+    ['Peso en la cartera', nf(p.portfolio_weight_percent, 1) + ' %']]
+    .map(k => `<div class="kpi"><small>${k[0]}</small><b class="num">${k[1]}</b></div>`).join('');
+}
+async function leerHistorial(s) {
+  $('histOps').innerHTML = '<div class="vacio">Leyendo…</div>';
+  try {
+    const hasta = hoyTxt(), desde = hoyTxt(new Date(Date.now() - 730 * 864e5));
+    const L = lista(await api(`/broker/accounts/activities/operations?start_date=${desde}&end_date=${hasta}&symbol=${encodeURIComponent(s)}`)).map(normOp)
+      .filter(o => o.symbol === s && !o.vivo && o.est !== 'canc')          // solo lo ejecutado (las vivas están en «Mis órdenes de hoy»).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    if (s !== TK) return;
+    $('histN').textContent = L.length + ' en 2 años';
+    $('histOps').innerHTML = !L.length ? '<div class="vacio">Sin operaciones con este activo en 2 años.</div>' :
+      `<div class="hist" style="font-size:10.5px;color:var(--gris);font-weight:700"><span>FECHA</span><span>OPERACIÓN</span><span>PRECIO</span><span>MONTO</span></div>` +
+      L.map(o => { const f = String(o.fecha || '').slice(0, 10).split('-').reverse().join('/');
+        return `<div class="hist num"><span style="color:var(--gris)">${f.slice(0, 5)}<br>${f.slice(6)}</span><span style="color:${o.compra ? 'var(--verde)' : 'var(--rojo)'};font-weight:700">${o.compra ? 'Compra' : 'Venta'} ${ent(o.hecho || o.cant)}</span><span>${nf(o.precioEj || o.precio, decs(o.precioEj || o.precio || 1))}</span><span>${ent(o.monto)}</span></div>`; }).join('');
+  } catch (e) { $('histOps').innerHTML = '<div class="vacio">⚠ ' + e.message + '</div>'; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   12 · AJUSTES Y NAVEGACIÓN
+   ═══════════════════════════════════════════════════════════════════════════ */
+$('bAjustes').onclick = () => { $('aHoras').value = AJ.horas; $('aBallena').value = AJ.ballena; $('aPuente').value = AJ.puente; $('aFavs').value = (AJ.favs || []).join(', '); ver('pAjustes'); };
+$('bVolver').onclick = () => ver('pPanel');
+$('bGuardar').onclick = () => {
+  AJ.horas = +$('aHoras').value; AJ.ballena = +$('aBallena').value; AJ.puente = $('aPuente').value.trim().replace(/\/+$/, '');
+  AJ.favs = $('aFavs').value.split(/[,\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
+  LS.set('ajustes', AJ); toast('Guardado · la duración nueva vale desde el próximo ingreso'); pintarFavs(); suscribirFavs(); ver('pPanel');
+};
+$('bSalir').onclick = () => { borrarSesion(); cerrarVivo(); relojes.forEach(clearInterval); $('nav').classList.add('oculto'); ver('pIngreso'); };
+document.querySelectorAll('.nav button').forEach(b => b.onclick = () => { const n = b.dataset.n;
+  if (n === 'ajustes') return $('bAjustes').click();
+  if ($('pPanel').classList.contains('oculto')) ver('pPanel');
+  const el = n === 'ordenes' ? $('ordenes') : n === 'pos' ? $('pos') : null;
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); else window.scrollTo({ top: 0, behavior: 'smooth' }); });
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   13 · ARRANQUE
+   ═══════════════════════════════════════════════════════════════════════════ */
+pintarPeriodos();
+$('iUsu').value = LS.get('usuario', '');
+if (sesionVigente()) pinModo('desbloquear'); else { LS.del('sesion'); ver('pIngreso'); }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
