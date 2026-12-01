@@ -470,9 +470,22 @@ async function leerSaldos() {
 }
 function pintarSaldos() {
   if (!SALDOS) return;
+  // (1/12) Montos con 2 decimales (los centavos de US$ se veían como 0) y, al tocar una caja, el detalle
+  //        completo que manda IOL: total, disponible y comprometido para T0, T1, T2 y T3, y lo que se puede retirar.
   const c = (o, k) => o && o[k] ? o[k][PLAZO.toLowerCase()] : null;
-  const f = (n, m, o) => `<div class="saldo"><small>${n} · disponible ${PLAZO}</small><b class="num">${m} ${ent(c(o, 'available'))}</b><span class="num">comprometido ${ent(c(o, 'committed'))}</span></div>`;
-  $('saldos').innerHTML = f('US$ MEP', 'US$', SALDOS.ar && SALDOS.ar.usd) + f('US$ cable', 'US$', SALDOS.us && SALDOS.us.usd) + f('Pesos', '$', SALDOS.ar && SALDOS.ar.ars);
+  const f = (id, n, m, o) => `<div class="saldo" data-s="${id}" style="cursor:pointer"><small>${n} · disponible ${PLAZO} ›</small><b class="num">${m} ${nf(c(o, 'available'))}</b><span class="num">total ${nf(c(o, 'totals'))} · compr. ${nf(c(o, 'committed'))}</span></div>`;
+  const C = { mep: ['US$ MEP', 'US$', SALDOS.ar && SALDOS.ar.usd], cable: ['US$ cable', 'US$', SALDOS.us && SALDOS.us.usd], ars: ['Pesos', '$', SALDOS.ar && SALDOS.ar.ars] };
+  $('saldos').innerHTML = Object.keys(C).map(k => f(k, ...C[k])).join('') + `<div id="saldoDet" style="grid-column:1/-1"></div>`;
+  document.querySelectorAll('[data-s]').forEach(e => e.onclick = () => {
+    const [n, m, o] = C[e.dataset.s], det = $('saldoDet');
+    if (det.dataset.k === e.dataset.s) { det.innerHTML = ''; det.dataset.k = ''; return; }
+    det.dataset.k = e.dataset.s;
+    const fila = (t, k) => `<tr><td style="color:var(--gris);padding:3px 6px">${t}</td>${['t0', 't1', 't2', 't3'].map(p => `<td class="num" style="text-align:right;padding:3px 6px">${o && o[k] ? nf(o[k][p]) : '—'}</td>`).join('')}</tr>`;
+    det.innerHTML = `<div class="card" style="padding:10px"><b>${n}</b> <span style="color:var(--gris);font-size:12px">(${m}) · lo que manda IOL</span>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:6px"><tr style="color:var(--gris);font-size:10.5px"><td></td><td style="text-align:right;padding:3px 6px">T0</td><td style="text-align:right;padding:3px 6px">T1</td><td style="text-align:right;padding:3px 6px">T2</td><td style="text-align:right;padding:3px 6px">T3</td></tr>
+      ${fila('Total', 'totals')}${fila('Disponible', 'available')}${fila('Comprometido', 'committed')}</table>
+      <div class="nota" style="margin-top:4px">Para retirar: <b class="num">${m} ${nf(o && o.available_for_withdrawal)}</b>. T0 = hoy · T1 = mañana (lo que entra o sale al liquidar).</div></div>`;
+  });
 }
 
 /* ── Posiciones ── */
