@@ -267,7 +267,9 @@ async function api(ruta, opc = {}, reintento = true) {
   if (!r.ok) throw new Error((j && j.error && j.error.message) || ('HTTP ' + r.status));
   return j && 'data' in j && j.meta ? j.data : j;
 }
-const lista = x => Array.isArray(x) ? x : (x && (x.items || x.data || x.positions || x.operations)) || [];
+// (1/12) Las listas vienen sueltas o dentro de un campo (las velas, en «bars»): se busca el primer arreglo que haya
+const lista = x => Array.isArray(x) ? x : !x ? [] :
+  (x.items || x.data || x.positions || x.operations || x.bars || x.candles || x.results || Object.values(x).find(Array.isArray) || []);
 
 /* Ingreso con usuario y contraseña → permiso (15–20 min) + permiso para renovar (30 días) */
 async function ingresar(usu, cla) {
