@@ -84,7 +84,26 @@ button{font-family:inherit;cursor:pointer}
 .card h2{font-size:11px;margin:0 0 10px;color:var(--gris);text-transform:uppercase;letter-spacing:.8px;font-weight:800;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .card h2 .s{text-transform:none;letter-spacing:0;font-weight:500}
 /* activo */
-.activo{display:flex;align-items:flex-start;gap:10px}.activo .tk{font-size:22px;font-weight:800}.activo .desc{font-size:12px;color:var(--gris)}
+.activo{display:flex;align-items:flex-start;gap:10px}
+/* (1/12) cabecera tocable + estrella + monedas */
+.tkfila{display:flex;align-items:center;gap:6px}
+.tkbtn{border:0;background:none;color:var(--tinta);padding:0;cursor:pointer;display:flex;align-items:baseline;gap:6px}.tkbtn .flecha{color:var(--gris);font-size:13px}
+.estrella{border:0;background:none;font-size:22px;color:var(--gris);cursor:pointer;padding:0 4px;line-height:1}.estrella.on{color:var(--ambar)}
+.monedas{display:flex;gap:4px;margin-top:6px}
+.monedas button{border:1px solid var(--linea);background:var(--card2);color:var(--gris);border-radius:8px;padding:4px 9px;font-size:11.5px;font-weight:800}
+.monedas button.on{background:var(--azul);border-color:var(--azul);color:#fff}
+/* (1/12) selector de activos */
+.sel{display:flex;flex-direction:column;max-height:84vh}
+.buscar{display:flex;gap:8px;align-items:center;background:var(--card2);border:1px solid var(--linea);border-radius:12px;padding:10px 12px}
+.buscar input{flex:1;background:none;border:0;color:var(--tinta);font-size:16px;outline:none;text-transform:uppercase;min-width:0}
+.pest{display:flex;gap:4px;margin:10px 0 4px}
+.pest button{border:0;background:none;color:var(--gris);font-weight:800;padding:6px 10px;border-radius:8px}.pest button.on{background:var(--card2);color:var(--tinta)}
+.slista{overflow:auto;min-height:120px}
+.sfila{display:grid;grid-template-columns:30px 1fr auto auto;gap:8px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--linea);cursor:pointer}
+.sfila .estrella{font-size:19px}.sfila b{display:block;font-size:14px}.sfila small{color:var(--gris);font-size:11px}
+.sfila .p{text-align:right;font-size:12.5px}.sfila .v{min-width:58px;text-align:right;font-weight:800;font-size:12px}
+.tag{font-size:9.5px;background:var(--card2);border-radius:5px;padding:1px 5px;color:var(--gris);margin-left:4px;font-weight:700}
+.sfila.buscarIOL{grid-template-columns:30px 1fr;color:var(--azul)}.activo .tk{font-size:22px;font-weight:800}.activo .desc{font-size:12px;color:var(--gris)}
 .plazo{display:flex;background:var(--card2);border-radius:10px;padding:3px;margin-left:auto}
 .plazo button{border:0;background:none;color:var(--gris);font-weight:800;padding:6px 10px;border-radius:8px;font-size:12px}.plazo button.on{background:var(--azul);color:#fff}
 .precio{font-size:32px;font-weight:700;margin-top:8px;transition:background .6s;border-radius:8px;padding:0 4px;display:inline-block}
@@ -206,7 +225,11 @@ button{font-family:inherit;cursor:pointer}
   <div class="grilla">
     <div class="col">
       <div class="card">
-        <div class="activo"><div><div class="tk" id="tk">—</div><div class="desc" id="desc"></div></div>
+        <div class="activo"><div style="min-width:0;flex:1">
+            <div class="tkfila"><button class="tkbtn" id="tkBtn" title="Cambiar de activo"><span class="tk" id="tk">—</span><span class="flecha">▾ cambiar</span></button>
+              <button class="estrella" id="estrella" title="Favorito sí / no">★</button></div>
+            <div class="desc" id="desc"></div>
+            <div class="monedas" id="monedas"><button data-m="$">$</button><button data-m="D">MEP</button><button data-m="C">CCL</button></div></div>
           <div class="plazo" id="plazo"><button data-p="T0">T0</button><button data-p="T1" class="on">T1</button></div></div>
         <div><span class="precio num" id="precio">—</span><span class="var num" id="var"></span></div>
         <div class="ohlc" id="ohlc"></div>
@@ -253,7 +276,6 @@ button{font-family:inherit;cursor:pointer}
     <div class="fila2"><label class="campo"><span>Tope por orden en US$</span><input id="aTopeU" class="num" inputmode="numeric"></label>
       <label class="campo"><span>Tope por orden en $</span><input id="aTopeP" class="num" inputmode="numeric"></label></div>
     <label class="campo"><span>Puente (dirección de tu worker de Cloudflare)</span><input id="aPuente" autocapitalize="off"></label>
-    <label class="campo"><span>Favoritos (separados por coma)</span><input id="aFavs" autocapitalize="characters"></label>
     <button class="btn" id="bGuardar">Guardar</button>
     <button class="btn sec" id="bSalir">Salir y borrar la sesión de este dispositivo</button>
     <p class="nota">Favoritos: también podés tocar «＋» en la barra o mantener apretado uno para quitarlo. La lista empieza con lo que tenés en cartera.</p>
@@ -513,7 +535,7 @@ function pintarSaldos() {
   const f = (id, n, m, o) => `<div class="saldo" data-s="${id}" style="cursor:pointer"><small>${n} · disponible CI ›</small><b class="num">${m} ${nf(c(o, 'available'))}</b><span class="num">compr. ${nf(c(o, 'committed'))}</span></div>`;
   const C = { mep: ['US$ MEP', 'US$', SALDOS.ar && SALDOS.ar.usd], cable: ['US$ cable', 'US$', SALDOS.us && SALDOS.us.usd], ars: ['Pesos', '$', SALDOS.ar && SALDOS.ar.ars] };
   $('saldos').innerHTML = Object.keys(C).map(k => f(k, ...C[k])).join('') + `<div id="saldoDet" style="grid-column:1/-1"></div>`;
-  document.querySelectorAll('[data-s]').forEach(e => e.onclick = () => {
+  document.querySelectorAll('#saldos [data-s]').forEach(e => e.onclick = () => {
     const [n, m, o] = C[e.dataset.s], det = $('saldoDet');
     if (det.dataset.k === e.dataset.s) { det.innerHTML = ''; det.dataset.k = ''; return; }
     det.dataset.k = e.dataset.s;
@@ -547,13 +569,12 @@ const montoDe = (s, p, c) => p * c / (por100(s) ? 100 : 1);
 function pintarFavs() {
   $('favs').innerHTML = AJ.favs.map(s => { const q = Q[s] && Q[s].cot, v = q && q.change ? q.change.percent : null;
     return `<div class="fav ${s === TK ? 'on' : ''}" data-t="${s}"><b>${s}</b><span class="num">${q ? nf(q.prices.current, decs(q.prices.current)) : '…'}</span> <span class="num" style="color:${v >= 0 ? 'var(--verde)' : 'var(--rojo)'}">${v === null ? '' : (v >= 0 ? '+' : '') + nf(v) + '%'}</span></div>`; }).join('') +
-    '<div class="fav mas" id="fMas">＋</div>';
+    '<div class="fav mas" id="fMas" title="Buscar activo">🔍</div>';
   document.querySelectorAll('.fav[data-t]').forEach(f => {
     f.onclick = () => elegirActivo(f.dataset.t);
     let t; f.onpointerdown = () => t = setTimeout(() => { if (confirm('¿Quitar ' + f.dataset.t + ' de favoritos?')) { AJ.favs = AJ.favs.filter(x => x !== f.dataset.t); LS.set('ajustes', AJ); pintarFavs(); suscribirFavs(); } }, 700);
     f.onpointerup = f.onpointerleave = () => clearTimeout(t); });
-  $('fMas').onclick = () => { const s = (prompt('Ticker (ej. TLCTD, AL30D, GGAL):') || '').trim().toUpperCase();
-    if (s && !AJ.favs.includes(s)) { AJ.favs.push(s); LS.set('ajustes', AJ); pintarFavs(); suscribirFavs(); elegirActivo(s); } };
+  $('fMas').onclick = () => abrirSelector();
 }
 async function elegirActivo(s) {
   const viejo = TK; TK = s; OPS_VIVO = [];
@@ -569,12 +590,127 @@ document.querySelectorAll('#plazo button').forEach(b => b.onclick = () => {
   const viejo = PLAZO; PLAZO = b.dataset.p; document.querySelectorAll('#plazo button').forEach(x => x.classList.toggle('on', x === b));
   suscribirFavs(viejo); elegirActivo(TK); });
 
+/* ── (1/12) 5b · SELECTOR DE ACTIVOS (estilo Binance / BingX) ──────────────────────────────────────────
+   Tocar el ticker abre un panel con buscador y 3 pestañas: ★ Favoritos · Mi cartera · Todos.
+   La ★ marca o desmarca favoritos (en la cabecera y en cada fila). Los favoritos se guardan en este equipo.
+   «Todos» = tus favoritos + tu cartera + lo que operaste + una lista de los activos más operados.
+   Si buscás algo que no está en la lista, «Buscar en IOL» lo consulta directo (/broker/assets/…). */
+const CATALOGO = {                                                 // ticker en pesos → nombre corto
+  // Panel líder
+  ALUA: 'Aluar', BBAR: 'BBVA Arg.', BMA: 'Banco Macro', BYMA: 'BYMA', CEPU: 'Central Puerto', COME: 'Soc. Comercial del Plata', CRES: 'Cresud',
+  EDN: 'Edenor', GGAL: 'Grupo Galicia', IRSA: 'IRSA', LOMA: 'Loma Negra', METR: 'Metrogas', PAMP: 'Pampa Energía', SUPV: 'Supervielle',
+  TECO2: 'Telecom', TGNO4: 'TGN', TGSU2: 'TGS', TRAN: 'Transener', TXAR: 'Ternium Arg.', VALO: 'Grupo Valores', YPFD: 'YPF',
+  // Bonos soberanos
+  AL29: 'Bonar 2029', AL30: 'Bonar 2030', AL35: 'Bonar 2035', AE38: 'Bonar 2038', AL41: 'Bonar 2041',
+  GD29: 'Global 2029', GD30: 'Global 2030', GD35: 'Global 2035', GD38: 'Global 2038', GD41: 'Global 2041', GD46: 'Global 2046',
+  // Cedears
+  AAPL: 'Apple', MSFT: 'Microsoft', GOOGL: 'Alphabet', AMZN: 'Amazon', NVDA: 'Nvidia', META: 'Meta', TSLA: 'Tesla', KO: 'Coca-Cola',
+  MELI: 'Mercado Libre', VIST: 'Vista Energy', BRKB: 'Berkshire', SPY: 'S&P 500 (ETF)', QQQ: 'Nasdaq 100 (ETF)', DIA: 'Dow Jones (ETF)'
+};
+let PEST = 'fav', tBusca = null;
+const misSimbolos = () => POS.map(p => p.instrument && p.instrument.symbol).filter(Boolean);
+const esFav = s => (AJ.favs || []).includes(s);
+function marcarFav(s) {
+  AJ.favs = esFav(s) ? AJ.favs.filter(x => x !== s) : [...(AJ.favs || []), s];
+  LS.set('ajustes', AJ); toast(esFav(s) ? '★ ' + s + ' en favoritos' : s + ' fuera de favoritos');
+  pintarFavs(); pintarEstrella(); suscribirFavs();
+}
+function pintarEstrella() { $('estrella').classList.toggle('on', !!TK && esFav(TK)); }
+$('estrella').onclick = () => TK && marcarFav(TK);
+$('tkBtn').onclick = () => abrirSelector();
+
+function abrirSelector() {
+  const v = modal(`<div class="sel"><div class="buscar">🔍<input id="sQ" placeholder="Ticker o nombre (YPF, AL30, PAMPA…)" autocomplete="off" autocapitalize="characters"><button class="mini" id="sX">✕</button></div>
+    <div class="pest" id="sPest"><button data-p="fav">★ Favoritos</button><button data-p="mios">Mi cartera</button><button data-p="todos">Todos</button></div>
+    <div class="slista" id="sLista"></div></div>`);
+  v.id = 'selector';
+  v.onclick = e => { if (e.target === v) v.remove(); };           // tocar afuera cierra
+  $('sX').onclick = () => v.remove();
+  v.querySelectorAll('#sPest button').forEach(b => b.onclick = () => { PEST = b.dataset.p; pintarSelector(); });
+  $('sQ').oninput = () => { clearTimeout(tBusca); tBusca = setTimeout(pintarSelector, 200); };
+  $('sQ').onkeydown = e => { if (e.key === 'Enter') { clearTimeout(tBusca); pintarSelector(); const f = v.querySelector('.sfila[data-s]'); if (f) f.click(); else buscarEnIOL(); } };
+  pintarSelector();
+  if (matchMedia('(min-width:900px)').matches) setTimeout(() => $('sQ').focus(), 50);   // en PC, listo para escribir
+}
+function pintarSelector() {
+  if (!$('selector')) return;
+  const q = $('sQ').value.trim().toUpperCase(), mios = misSimbolos();
+  $('sPest').querySelectorAll('button').forEach(b => b.classList.toggle('on', !q && b.dataset.p === PEST));
+  // con texto busca en TODO; sin texto, en la pestaña elegida
+  const todos = [...new Set([...(AJ.favs || []), ...mios, ...Object.keys(CATALOGO), ...Object.keys(Q).filter(s => Q[s].cot)])];
+  let base = q ? todos : PEST === 'fav' ? (AJ.favs || []) : PEST === 'mios' ? mios : todos;
+  const nombre = s => (Q[s] && Q[s].nombre) || CATALOGO[s] || CATALOGO[s.replace(/[DCO]$/, '')] || '';
+  if (q) base = base.filter(s => s.includes(q) || nombre(s).toUpperCase().includes(q))
+    .sort((a, b) => (b.startsWith(q) - a.startsWith(q)) || a.localeCompare(b));
+  const filas = base.slice(0, 60).map(s => { const c = Q[s] && Q[s].cot, p = c && c.prices, v = c && c.change ? c.change.percent : null;
+    return `<div class="sfila" data-s="${s}"><button class="estrella ${esFav(s) ? 'on' : ''}" data-f="${s}">★</button>
+      <div style="min-width:0"><b>${s}${mios.includes(s) ? '<span class="tag">en cartera</span>' : ''}${s === TK ? '<span class="tag">viendo</span>' : ''}</b><small>${nombre(s)}</small></div>
+      <div class="p num">${p ? (c.currency === 'ARS' ? '$ ' : 'US$ ') + nf(p.current, decs(p.current)) : `<span style="color:var(--gris)">${Q[s] && Q[s].falla ? '—' : '…'}</span>`}</div>
+      <div class="v num" style="color:${v >= 0 ? 'var(--verde)' : 'var(--rojo)'}">${v === null ? '' : (v >= 0 ? '+' : '') + nf(v) + '%'}</div></div>`; }).join('');
+  const exacto = base.includes(q);
+  $('sLista').innerHTML = filas + (q.length >= 2 && !exacto ? `<div class="sfila buscarIOL" id="sIOL"><span>🔎</span><div><b>Buscar «${q}» en IOL</b><small>si no está en la lista (ej. una ON: …O pesos, …D MEP, …C CCL)</small></div></div>` : '') +
+    (!filas && !q ? `<div class="vacio">${PEST === 'fav' ? 'Sin favoritos: buscá un activo y tocá ★.' : 'Nada para mostrar.'}</div>` : '');
+  $('sLista').querySelectorAll('.sfila[data-s]').forEach(f => f.onclick = () => { $('selector').remove(); elegirActivo(f.dataset.s); });
+  $('sLista').querySelectorAll('[data-f]').forEach(b => b.onclick = e => { e.stopPropagation(); marcarFav(b.dataset.f); pintarSelector(); });
+  if ($('sIOL')) $('sIOL').onclick = buscarEnIOL;
+  precioDeLista(base.slice(0, 25));                                // trae precios de lo visible que falte
+}
+/* Precios para la lista: de a 4 pedidos a la vez, solo los que no tienen cotización de los últimos 60 s */
+let TRAYENDO = false;
+async function precioDeLista(lst) {
+  if (TRAYENDO) return; TRAYENDO = true;
+  const falta = lst.filter(s => !Q[s] || (!Q[s].cot && !Q[s].falla) || Date.now() - (Q[s].cotHora || 0) > 60000).slice(0, 20);
+  for (let i = 0; i < falta.length; i += 4) {
+    if (!$('selector')) break;
+    await Promise.all(falta.slice(i, i + 4).map(s => api(`/broker/market-data/${encodeURIComponent(s)}/quote?market=${MERCADO}&term=${PLAZO}`)
+      .then(c => { const q = Q[s] = Q[s] || {}; q.cot = c; q.cotHora = Date.now(); q.falla = false; })
+      .catch(() => { const q = Q[s] = Q[s] || {}; q.cotHora = Date.now(); q.falla = true; })));   // sin cotización: se muestra «—»
+    pintarSelectorSinPrecios();
+  }
+  TRAYENDO = false;
+}
+function pintarSelectorSinPrecios() { const y = $('sLista') && $('sLista').scrollTop; const t = TRAYENDO; TRAYENDO = true; pintarSelector(); TRAYENDO = t; if ($('sLista')) $('sLista').scrollTop = y; }
+async function buscarEnIOL() {
+  const s = $('sQ').value.trim().toUpperCase(); if (!s) return;
+  $('sLista').innerHTML = '<div class="vacio">Consultando a IOL…</div>';
+  try { const a = await api('/broker/assets/' + encodeURIComponent(s)); tipoDe(s, a); $('selector').remove(); elegirActivo(s); }
+  catch (e) { $('sLista').innerHTML = `<div class="vacio">IOL no encontró «${s}». Revisá el ticker (en IOL figura igual).</div>`; }
+}
+
+/* ── (1/12) $ / MEP / CCL: el mismo activo en otra moneda cambia de ticker ──
+   Acciones y bonos: GGAL → GGALD (MEP) → GGALC (CCL) · AL30 → AL30D → AL30C · ON: …O (pesos) → …D → …C
+   No hay una regla única (YPFD es el de pesos de YPF), así que se prueban candidatos y se queda con el
+   primero que IOL cotiza en la moneda correcta. Lo encontrado se recuerda para no volver a buscar. */
+const FAMILIA = LS.get('familia', {});                             // { 'AL30|D': 'AL30D', ... }
+function monedaDe(s) { const c = Q[s] && Q[s].cot; if (!c) return null; return c.currency === 'ARS' ? '$' : /C$/.test(s) ? 'C' : 'D'; }
+function pintarMoneda() { const m = monedaDe(TK); document.querySelectorAll('#monedas button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); }
+document.querySelectorAll('#monedas button').forEach(b => b.onclick = async () => {
+  const m = b.dataset.m; if (!TK || monedaDe(TK) === m) return;
+  const raices = [TK]; if (/[DCO]$/.test(TK) && TK.length > 3) raices.push(TK.slice(0, -1));
+  const cand = m === '$' ? raices.flatMap(r => [r, r + 'O']) : raices.map(r => r + m);
+  const guardado = raices.map(r => FAMILIA[r + '|' + m]).find(Boolean);
+  if (guardado) return elegirActivo(guardado);
+  b.textContent = '…';
+  for (const s of [...new Set(cand)].filter(x => x !== TK)) {
+    try {
+      const c = await api(`/broker/market-data/${encodeURIComponent(s)}/quote?market=${MERCADO}&term=${PLAZO}`);
+      const okMoneda = m === '$' ? c.currency === 'ARS' : c.currency !== 'ARS';
+      if (c && c.prices && okMoneda && (c.prices.current || c.prices.previous_close)) {
+        (Q[s] = Q[s] || {}).cot = c; raices.forEach(r => FAMILIA[r + '|' + m] = s); LS.set('familia', FAMILIA);
+        b.textContent = m === '$' ? '$' : m === 'D' ? 'MEP' : 'CCL'; return elegirActivo(s);
+      }
+    } catch (e) { /* ese ticker no existe: se prueba el siguiente */ }
+  }
+  b.textContent = m === '$' ? '$' : m === 'D' ? 'MEP' : 'CCL';
+  toast('No encontré ' + TK + ' en ' + (m === '$' ? 'pesos' : m === 'D' ? 'MEP' : 'CCL') + '. Buscalo con 🔍.');
+});
+
 /* ═══════════════════════════════════════════════════════════════════════════
    6 · COTIZACIÓN, DÍA Y BARRA DE RANGO
    ═══════════════════════════════════════════════════════════════════════════ */
 async function leerCotizacion(s) {
   try { const c = await api(`/broker/market-data/${encodeURIComponent(s)}/quote?market=${MERCADO}&term=${PLAZO}`);
-    const q = Q[s] = Q[s] || {}; q.cot = c;
+    const q = Q[s] = Q[s] || {}; q.cot = c; q.cotHora = Date.now();
     if (s === TK) pintarActivo(); pintarFavs();
   } catch (e) { if (s === TK) { $('tk').textContent = s; $('desc').textContent = '⚠ ' + e.message; } }
 }
@@ -582,7 +718,7 @@ let ULT = null;
 function pintarActivo() {
   const q = Q[TK] || {}, c = q.cot; if (!c) return;
   const p = c.prices, d = decs(p.current || p.previous_close), m = c.currency === 'ARS' ? '$' : 'US$';
-  $('tk').textContent = TK; $('desc').textContent = [q.nombre, c.currency === 'ARS' ? 'en pesos' : 'en dólares', por100(TK) ? 'precio c/100 VN' : '', c.lot_size ? 'lámina ' + ent(c.lot_size) : ''].filter(Boolean).join(' · ');
+  $('tk').textContent = TK; pintarEstrella(); pintarMoneda(); $('desc').textContent = [q.nombre, c.currency === 'ARS' ? 'en pesos' : 'en dólares', por100(TK) ? 'precio c/100 VN' : '', c.lot_size ? 'lámina ' + ent(c.lot_size) : ''].filter(Boolean).join(' · ');
   const el = $('precio'); el.textContent = m + ' ' + nf(p.current, d);
   if (ULT !== null && ULT !== p.current) { el.classList.remove('sube', 'baja'); void el.offsetWidth; el.classList.add(p.current > ULT ? 'sube' : 'baja'); }
   ULT = p.current;
@@ -739,8 +875,8 @@ function pintarOrdenes() {
   // (etapa 3) botones en las órdenes vivas
   document.querySelectorAll('#ordenes .orden').forEach((el, i) => { const o = OPS_HOY[i]; if (!o || !o.vivo || !o.id) return;
     el.insertAdjacentHTML('beforeend', `<div class="acc"><button class="mini" data-m="${i}">Mover</button><button class="mini rojo" data-x="${i}">Cancelar</button></div>`); });
-  document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => cancelarOrden(OPS_HOY[+b.dataset.x]));
-  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => empezarMover(OPS_HOY[+b.dataset.m]));
+  document.querySelectorAll('#ordenes [data-x]').forEach(b => b.onclick = () => cancelarOrden(OPS_HOY[+b.dataset.x]));
+  document.querySelectorAll('#ordenes [data-m]').forEach(b => b.onclick = () => empezarMover(OPS_HOY[+b.dataset.m]));
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -830,7 +966,8 @@ async function leerHistorial(s) {
   try {
     const hasta = hoyTxt(), desde = hoyTxt(new Date(Date.now() - 730 * 864e5));
     const L = lista(await api(`/broker/accounts/activities/operations?start_date=${desde}&end_date=${hasta}&symbol=${encodeURIComponent(s)}`)).map(normOp)
-      .filter(o => o.symbol === s && !o.vivo && o.est !== 'canc')          // solo lo ejecutado (las vivas están en «Mis órdenes de hoy»).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+      .filter(o => o.symbol === s && !o.vivo && o.est !== 'canc')          // solo lo ejecutado (las vivas están en «Mis órdenes de hoy»)
+      .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));     // lo más nuevo arriba
     if (s !== TK) return;
     $('histN').textContent = L.length + ' en 2 años';
     $('histOps').innerHTML = !L.length ? '<div class="vacio">Sin operaciones con este activo en 2 años.</div>' :
@@ -1018,13 +1155,12 @@ function confirmarIdentidad() {
 /* ═══════════════════════════════════════════════════════════════════════════
    12 · AJUSTES Y NAVEGACIÓN
    ═══════════════════════════════════════════════════════════════════════════ */
-$('bAjustes').onclick = () => { $('aTopeU').value = AJ.topeU; $('aTopeP').value = AJ.topeP; $('aHoras').value = AJ.horas; $('aBallena').value = AJ.ballena; $('aPuente').value = AJ.puente; $('aFavs').value = (AJ.favs || []).join(', '); ver('pAjustes'); };
+$('bAjustes').onclick = () => { $('aTopeU').value = AJ.topeU; $('aTopeP').value = AJ.topeP; $('aHoras').value = AJ.horas; $('aBallena').value = AJ.ballena; $('aPuente').value = AJ.puente; ver('pAjustes'); };
 $('bVolver').onclick = () => ver('pPanel');
 $('bGuardar').onclick = () => {
   AJ.topeU = +$('aTopeU').value || 5000; AJ.topeP = +$('aTopeP').value || 5000000;
   AJ.horas = +$('aHoras').value; AJ.ballena = +$('aBallena').value; AJ.puente = $('aPuente').value.trim().replace(/\/+$/, '');
-  AJ.favs = $('aFavs').value.split(/[,\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
-  LS.set('ajustes', AJ); toast('Guardado · la duración nueva vale desde el próximo ingreso'); pintarFavs(); suscribirFavs(); ver('pPanel');
+  LS.set('ajustes', AJ); toast('Guardado · la duración nueva vale desde el próximo ingreso'); ver('pPanel');
 };
 $('bSalir').onclick = () => { borrarSesion(); cerrarVivo(); relojes.forEach(clearInterval); $('nav').classList.add('oculto'); ver('pIngreso'); };
 document.querySelectorAll('.nav button').forEach(b => b.onclick = () => { const n = b.dataset.n;
