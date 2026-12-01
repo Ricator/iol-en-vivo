@@ -472,8 +472,9 @@ function pintarSaldos() {
   if (!SALDOS) return;
   // (1/12) Montos con 2 decimales (los centavos de US$ se veían como 0) y, al tocar una caja, el detalle
   //        completo que manda IOL: total, disponible y comprometido para T0, T1, T2 y T3, y lo que se puede retirar.
-  const c = (o, k) => o && o[k] ? o[k][PLAZO.toLowerCase()] : null;
-  const f = (id, n, m, o) => `<div class="saldo" data-s="${id}" style="cursor:pointer"><small>${n} · disponible ${PLAZO} ›</small><b class="num">${m} ${nf(c(o, 'available'))}</b><span class="num">total ${nf(c(o, 'totals'))} · compr. ${nf(c(o, 'committed'))}</span></div>`;
+  // (1/12) Siempre CONTADO INMEDIATO (T0), como lo muestra IOL, aunque el activo esté en T1. El resto, en el detalle.
+  const c = (o, k) => o && o[k] ? o[k].t0 : null;
+  const f = (id, n, m, o) => `<div class="saldo" data-s="${id}" style="cursor:pointer"><small>${n} · disponible CI ›</small><b class="num">${m} ${nf(c(o, 'available'))}</b><span class="num">compr. ${nf(c(o, 'committed'))}</span></div>`;
   const C = { mep: ['US$ MEP', 'US$', SALDOS.ar && SALDOS.ar.usd], cable: ['US$ cable', 'US$', SALDOS.us && SALDOS.us.usd], ars: ['Pesos', '$', SALDOS.ar && SALDOS.ar.ars] };
   $('saldos').innerHTML = Object.keys(C).map(k => f(k, ...C[k])).join('') + `<div id="saldoDet" style="grid-column:1/-1"></div>`;
   document.querySelectorAll('[data-s]').forEach(e => e.onclick = () => {
@@ -529,7 +530,7 @@ async function elegirActivo(s) {
 }
 document.querySelectorAll('#plazo button').forEach(b => b.onclick = () => {
   const viejo = PLAZO; PLAZO = b.dataset.p; document.querySelectorAll('#plazo button').forEach(x => x.classList.toggle('on', x === b));
-  suscribirFavs(viejo); elegirActivo(TK); pintarSaldos(); });
+  suscribirFavs(viejo); elegirActivo(TK); });
 
 /* ═══════════════════════════════════════════════════════════════════════════
    6 · COTIZACIÓN, DÍA Y BARRA DE RANGO
