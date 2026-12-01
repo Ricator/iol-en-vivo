@@ -137,6 +137,8 @@ button{font-family:inherit;cursor:pointer}
 .usd{color:var(--gris);font-size:11px}
 .punta.mia{outline:2px solid var(--mio);outline-offset:-2px}
 .punta.mia::after{content:"TU ORDEN";position:absolute;left:50%;top:-1px;transform:translateX(-50%);font-size:8px;font-weight:900;background:var(--mio);color:#13293d;padding:0 4px;border-radius:0 0 4px 4px}
+/* (1/12) teléfono: el libro más compacto para que las 3 columnas no se toquen */
+@media (max-width:520px){ .libro{gap:4px} .p3{column-gap:4px;padding:0 5px} .punta{padding:7px 5px;font-size:11.5px} .usd{font-size:10px} }
 .totlado{display:flex;justify-content:space-between;font-size:11px;color:var(--gris);padding:4px 8px 0;border-top:1px solid var(--linea);margin-top:2px}
 .spread{text-align:center;font-size:11px;color:var(--gris);margin-top:6px}
 /* operaciones en vivo */
@@ -310,6 +312,10 @@ const LS = {                                                       // almacenami
 const AJ = Object.assign({ horas: 4, ballena: 20000, puente: '', favs: null, topeU: 5000, topeP: 5000000 }, LS.get('ajustes', {}));
 const nf = (x, d = 2) => (x === null || x === undefined || isNaN(x)) ? '—' : Number(x).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const ent = x => (x === null || x === undefined || isNaN(x)) ? '—' : Math.round(x).toLocaleString('es-AR');
+/* (1/12) Montos y cantidades grandes en millones: 50.344.500 → «50,34M» (2 decimales). Menos de un millón, entero. */
+const cmp = x => (x === null || x === undefined || isNaN(x)) ? '—' : Math.abs(x) >= 1e6 ? nf(x / 1e6, 2) + 'M' : ent(x);
+/* (1/12) Hora siempre en formato 24 h (algunos teléfonos la mostraban 05:24 en vez de 17:24) */
+const hora = (x, seg = true) => new Date(x).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', ...(seg ? { second: '2-digit' } : {}), hourCycle: 'h23' });
 const decs = p => p >= 1000 ? 0 : p >= 1 ? 2 : 4;
 const hoyTxt = (d = new Date()) => d.toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' });   // yyyy-MM-dd
 const ver = id => ['pIngreso', 'pPin', 'pPanel', 'pAjustes'].forEach(p => $(p).classList.toggle('oculto', p !== id));
@@ -440,7 +446,7 @@ function pinModo(m) {
   MODO = m; PIN = ''; $('ePin').textContent = '';
   const s = LS.get('sesion', null);
   $('pinTit').textContent = m === 'elegir' ? 'Elegí un PIN de 4 dígitos' : m === 'repetir' ? 'Repetí el PIN' : 'Desbloquear';
-  $('pinSub').textContent = m === 'desbloquear' ? 'Huella o PIN. La sesión vence a las ' + new Date(s.vence).toLocaleTimeString('es-AR').slice(0, 5) + '.' :
+  $('pinSub').textContent = m === 'desbloquear' ? 'Huella o PIN. La sesión vence a las ' + hora(s.vence, false) + '.' :
     'Te lo pide para cargar, mover o cancelar órdenes (si no hay huella) y después de tocar 🔒. 3 errores = se borra la sesión de este dispositivo.';
   $('bHuella').classList.toggle('oculto', !(m === 'desbloquear' && s && s.bio));
   $('bOtraVez').classList.toggle('oculto', m !== 'desbloquear');
@@ -532,7 +538,7 @@ async function abrirPanel() {
 }
 function refrescarTodo() { leerSaldos(); leerPosiciones(); leerOrdenesHoy(); if (TK) leerCotizacion(TK); }
 function pintarSesion() { const s = LS.get('sesion', null);
-  $('sesion').textContent = s ? 'sesión hasta ' + new Date(s.vence).toLocaleTimeString('es-AR').slice(0, 5) : 'sin sesión guardada';
+  $('sesion').textContent = s ? 'sesión hasta ' + hora(s.vence, false) : 'sin sesión guardada';
   if (s && s.vence < Date.now()) { borrarSesion(); bloquear(); } }
 
 /* ── Saldos: disponible y comprometido en T1 (AR: pesos y dólares MEP · EE.UU.: dólares cable) ── */
@@ -812,8 +818,8 @@ function pintarActivo() {
     ${mias.map(o => `<div class="m mio" style="left:${X(o.precio)};top:20px"><i style="height:38px"></i>tu ${o.compra ? 'compra' : 'venta'}</div>`).join('')}
     <div class="m ult" style="left:${X(p.current)};top:-2px">${nf(p.current, d)}<i></i></div>
     <span class="ext num" style="left:0">mín ${nf(lo, d)}</span><span class="ext num" style="right:0">máx ${nf(hi, d)}</span>`;
-  $('vol').textContent = c.volume ? 'vol. ' + ent(c.volume.shares) + ' · ' + m + ' ' + ent(c.volume.amount) : '';
-  $('act').textContent = c.last_updated ? 'act. ' + new Date(c.last_updated).toLocaleTimeString('es-AR') : '';
+  $('vol').textContent = c.volume ? 'vol. ' + cmp(c.volume.shares) + ' · ' + m + ' ' + cmp(c.volume.amount) : '';
+  $('act').textContent = c.last_updated ? 'act. ' + hora(c.last_updated) : '';
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -834,13 +840,13 @@ function pintarLibro() {
   const esMia = (x, compra) => mias.some(o => o.compra === compra && Math.abs(o.precio - x.p) < 1e-6);
   const tot = A => A.reduce((s, x) => s + montoDe(TK, x.p, x.c), 0);
   $('hMonB').textContent = $('hMonA').textContent = m;
-  $('bids').innerHTML = L.bids.map(x => `<div class="punta p3 ${esMia(x, true) ? 'mia' : ''}"><i class="barra" style="width:${x.c / max * 100}%"></i><span class="num">${ent(x.c)}</span><span class="num usd">${ent(montoDe(TK, x.p, x.c))}</span><span class="p num">${nf(x.p, d)}</span></div>`).join('') +
-    `<div class="totlado num"><span>Total</span><span>${m} ${ent(tot(L.bids))}</span></div>`;
-  $('asks').innerHTML = L.asks.map(x => `<div class="punta p3 ${esMia(x, false) ? 'mia' : ''}"><i class="barra" style="width:${x.c / max * 100}%"></i><span class="p num">${nf(x.p, d)}</span><span class="num usd">${ent(montoDe(TK, x.p, x.c))}</span><span class="num">${ent(x.c)}</span></div>`).join('') +
-    `<div class="totlado num"><span>Total</span><span>${m} ${ent(tot(L.asks))}</span></div>`;
+  $('bids').innerHTML = L.bids.map(x => `<div class="punta p3 ${esMia(x, true) ? 'mia' : ''}"><i class="barra" style="width:${x.c / max * 100}%"></i><span class="num">${cmp(x.c)}</span><span class="num usd">${cmp(montoDe(TK, x.p, x.c))}</span><span class="p num">${nf(x.p, d)}</span></div>`).join('') +
+    `<div class="totlado num"><span>Total</span><span>${m} ${cmp(tot(L.bids))}</span></div>`;
+  $('asks').innerHTML = L.asks.map(x => `<div class="punta p3 ${esMia(x, false) ? 'mia' : ''}"><i class="barra" style="width:${x.c / max * 100}%"></i><span class="p num">${nf(x.p, d)}</span><span class="num usd">${cmp(montoDe(TK, x.p, x.c))}</span><span class="num">${cmp(x.c)}</span></div>`).join('') +
+    `<div class="totlado num"><span>Total</span><span>${m} ${cmp(tot(L.asks))}</span></div>`;
   const b = L.bids[0], a = L.asks[0];
   $('spread').textContent = b && a ? 'diferencia entre puntas ' + nf(a.p - b.p, d) + ' (' + nf((a.p - b.p) / a.p * 100) + ' %)' : 'sin puntas de un lado';
-  $('libroHora').textContent = L.hora ? L.hora.toLocaleTimeString('es-AR') : '';
+  $('libroHora').textContent = L.hora ? hora(L.hora) : '';
   document.querySelectorAll('#bids .punta, #asks .punta').forEach(el => el.onclick = () => {
     const pr = el.querySelector('.p'); if (!pr) return;
     $('tLimite').checked = true; $('iPrecio').disabled = false; $('iPrecio').value = pr.textContent; recalcular(); $('cOrden').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
@@ -905,10 +911,10 @@ let tFav = null; function pintarFavsLigero() { if (!tFav) tFav = setTimeout(() =
 function pintarOps() {
   const c = (Q[TK] || {}).cot, ars = c && c.currency === 'ARS', m = ars ? '$ ' : 'US$ ';
   const umbral = ars ? AJ.ballena * (MEP || 1500) : AJ.ballena;
-  $('nOps').textContent = OPS_VIVO.length + ' desde ' + (OPS_VIVO.length ? OPS_VIVO[OPS_VIVO.length - 1].h.toLocaleTimeString('es-AR').slice(0, 5) : '');
+  $('nOps').textContent = OPS_VIVO.length + ' desde ' + (OPS_VIVO.length ? hora(OPS_VIVO[OPS_VIVO.length - 1].h, false) : '');
   $('ops').innerHTML = OPS_VIVO.map((o, i) => { const mt = montoDe(TK, o.p, o.c), big = mt >= umbral;
     const col = o.lado === 'c' ? 'var(--verde)' : o.lado === 'v' ? 'var(--rojo)' : 'var(--gris)';
-    return `<div class="op num ${i === 0 ? 'nueva' : ''} ${big ? 'ballena' : ''}"><span style="color:var(--gris)">${o.h.toLocaleTimeString('es-AR')}</span><span style="color:${col};font-weight:700">${nf(o.p, decs(o.p))}</span><span>${ent(o.c)}</span><span style="font-weight:${big ? 800 : 400}">${big ? '🐋 ' : ''}${m}${ent(mt)}</span></div>`; }).join('');
+    return `<div class="op num ${i === 0 ? 'nueva' : ''} ${big ? 'ballena' : ''}"><span style="color:var(--gris)">${hora(o.h)}</span><span style="color:${col};font-weight:700">${nf(o.p, decs(o.p))}</span><span>${cmp(o.c)}</span><span style="font-weight:${big ? 800 : 400}">${big ? '🐋 ' : ''}${m}${cmp(mt)}</span></div>`; }).join('');
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
