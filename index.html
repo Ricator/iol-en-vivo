@@ -8,9 +8,11 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>IOL en vivo</title>
+<script>/* (1/12) tema guardado en este equipo, aplicado antes de pintar */
+try { const t = JSON.parse(localStorage.getItem('iol.tema')); if (t === 'claro' || t === 'oscuro') document.documentElement.dataset.tema = t; } catch (e) {}</script>
 <!--
   ════════════════════════════════════════════════════════════════════════════
-   IOL EN VIVO · etapa 2 (SOLO LECTURA)                       repositorio: iol-en-vivo
+   IOL EN VIVO · etapa 3 (con órdenes)                        repositorio: iol-en-vivo
   ════════════════════════════════════════════════════════════════════════════
    Un activo a la vez, todo junto: precio en vivo, día (OHLC y rango), libro de 5 puntas con
    montos, operaciones en vivo con montos y 🐋, velas de 30 a 365 días, mi posición, mis órdenes
@@ -27,17 +29,23 @@
      · «Mantener sesión» guarda SOLO el permiso para renovar (refresh token) ENCRIPTADO en este
        dispositivo: con una llave sacada de tu PIN (PBKDF2) y, si el equipo lo permite, otra sacada de
        tu huella (WebAuthn PRF). Vence a las N horas (Ajustes). 3 PIN equivocados = se borra todo.
-     · Si la app queda en segundo plano más de 5 minutos, se bloquea (huella o PIN para volver).
-     · ETAPA 2: no hay ningún pedido para cargar ni cancelar órdenes. Además, el puente está en
-       SOLO_LECTURA y los rechazaría.
+     · (1/12) Mientras dura la sesión, recargar o reabrir NO pide nada; 🔒 la bloquea a mano.
+       Cargar, mover y cancelar órdenes SIEMPRE pide huella o PIN.
+     · Favoritos compartidos entre equipos en el puente (/favs). Tema claro / oscuro / automático.
+     · ETAPA 3: carga, mueve y cancela órdenes (límite por defecto), con estimación de IOL, topes y
+       confirmación con huella o PIN. El puente debe tener SOLO_LECTURA = false.
   ════════════════════════════════════════════════════════════════════════════
 -->
 <style>
 :root{ --bg:#0d1620; --card:#152331; --card2:#1b2c3d; --tinta:#e8eef4; --gris:#8da0b2; --linea:#24384b;
        --verde:#2fbf7a; --verdeBg:#12392a; --rojo:#ef6b55; --rojoBg:#3d1d17; --ambar:#f2b25a; --ambarBg:#3a2c14;
        --azul:#5aa9ec; --azulBg:#14304a; --mio:#f2b25a; }
-@media (prefers-color-scheme: light){ :root{ --bg:#eef2f6; --card:#fff; --card2:#f5f7fa; --tinta:#13293d; --gris:#6b7c8a; --linea:#e3e8ee;
+/* (1/12) Tema: «auto» sigue al equipo; «claro» / «oscuro» lo fuerzan (atributo data-tema en <html>) */
+@media (prefers-color-scheme: light){ :root:not([data-tema="oscuro"]){ --bg:#eef2f6; --card:#fff; --card2:#f5f7fa; --tinta:#13293d; --gris:#6b7c8a; --linea:#e3e8ee;
        --verde:#1f9d63; --verdeBg:#e3f4ea; --rojo:#c8553d; --rojoBg:#fbe7df; --ambar:#c27a12; --ambarBg:#fff4e0; --azul:#2f6f9f; --azulBg:#e3eef8; --mio:#c27a12; } }
+:root[data-tema="claro"]{ --bg:#eef2f6; --card:#fff; --card2:#f5f7fa; --tinta:#13293d; --gris:#6b7c8a; --linea:#e3e8ee;
+       --verde:#1f9d63; --verdeBg:#e3f4ea; --rojo:#c8553d; --rojoBg:#fbe7df; --ambar:#c27a12; --ambarBg:#fff4e0; --azul:#2f6f9f; --azulBg:#e3eef8; --mio:#c27a12; }
+:root[data-tema="claro"] .velo{background:rgba(19,41,61,.35)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--tinta);font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;font-size:14px}
 .num{font-family:'Roboto Mono',ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
@@ -214,6 +222,7 @@ button{font-family:inherit;cursor:pointer}
   <div class="top">
     <h1><span class="vivo" id="luz"></span>IOL en vivo</h1>
     <span class="sesion num" id="sesion"></span>
+    <button class="ico" id="bTema" title="Tema: automático / claro / oscuro">◐</button>
     <button class="ico" id="bBloq" title="Bloquear">🔒</button>
     <button class="ico" id="bAjustes" title="Ajustes">⚙</button>
   </div>
@@ -271,6 +280,7 @@ button{font-family:inherit;cursor:pointer}
 <div class="app oculto" id="pAjustes">
   <div class="top"><button class="ico" id="bVolver">‹</button><h1>Ajustes</h1></div>
   <div class="card" style="max-width:520px">
+    <label class="campo"><span>Tema</span><select id="aTema"><option value="auto">Automático (como el equipo)</option><option value="claro">☀ Claro</option><option value="oscuro">🌙 Oscuro</option></select></label>
     <label class="campo"><span>Duración de la sesión (desde que ponés la contraseña)</span><select id="aHoras"><option value="1">1 hora</option><option value="2">2 horas</option><option value="4">4 horas</option><option value="6">6 horas</option><option value="8">8 horas</option></select></label>
     <label class="campo"><span>Marcar como 🐋 las operaciones de (en US$; en pesos se pasa al dólar MEP del día)</span><select id="aBallena"><option>10000</option><option>20000</option><option>50000</option><option>100000</option></select></label>
     <div class="fila2"><label class="campo"><span>Tope por orden en US$</span><input id="aTopeU" class="num" inputmode="numeric"></label>
@@ -1217,6 +1227,21 @@ function confirmarIdentidad() {
     };
   });
 }
+
+/* ── (1/12) TEMA: automático → claro → oscuro. Se guarda en este equipo (cada equipo puede tener el suyo). ── */
+const TEMAS = { auto: ['◐', 'Automático'], claro: ['☀', 'Claro'], oscuro: ['🌙', 'Oscuro'] };
+function aplicarTema(t) {
+  if (!TEMAS[t]) t = 'auto';
+  if (t === 'auto') delete document.documentElement.dataset.tema; else document.documentElement.dataset.tema = t;
+  LS.set('tema', t); $('bTema').textContent = TEMAS[t][0]; $('aTema').value = t;
+  // color de la barra del sistema (teléfono / app instalada)
+  const oscuro = t === 'oscuro' || (t === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
+  document.querySelector('meta[name=theme-color]').content = oscuro ? '#0d1620' : '#eef2f6';
+}
+$('bTema').onclick = () => { const orden = ['auto', 'claro', 'oscuro'], t = orden[(orden.indexOf(LS.get('tema', 'auto')) + 1) % 3]; aplicarTema(t); toast('Tema: ' + TEMAS[t][1]); };
+$('aTema').onchange = () => aplicarTema($('aTema').value);
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => aplicarTema(LS.get('tema', 'auto')));
+aplicarTema(LS.get('tema', 'auto'));
 
 /* ═══════════════════════════════════════════════════════════════════════════
    12 · AJUSTES Y NAVEGACIÓN
