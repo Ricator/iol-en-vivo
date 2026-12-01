@@ -30,7 +30,7 @@ try { const t = JSON.parse(localStorage.getItem('iol.tema')); if (t === 'claro' 
        dispositivo: con una llave sacada de tu PIN (PBKDF2) y, si el equipo lo permite, otra sacada de
        tu huella (WebAuthn PRF). Vence a las N horas (Ajustes). 3 PIN equivocados = se borra todo.
      · (1/12) Mientras dura la sesión, recargar o reabrir NO pide nada; 🔒 la bloquea a mano.
-       Cargar, mover y cancelar órdenes SIEMPRE pide huella o PIN.
+       Cargar y mover órdenes SIEMPRE pide huella o PIN; cancelar es directo (doble toque).
      · Favoritos compartidos entre equipos en el puente (/favs). Tema claro / oscuro / automático.
      · ETAPA 3: carga, mueve y cancela órdenes (límite por defecto), con estimación de IOL, topes y
        confirmación con huella o PIN. El puente debe tener SOLO_LECTURA = false.
@@ -947,11 +947,11 @@ function pintarOrdenes() {
   $('ordenes').innerHTML = !OPS_HOY.length ? '<div class="vacio">Sin órdenes hoy.</div>' : OPS_HOY.map(o =>
     `<div class="orden"><span class="estado ${o.est}">${E[o.est]}${o.est === 'parc' ? ' ' + ent(o.hecho) + '/' + ent(o.cant) : ''}</span>
       <div style="min-width:0;flex:1"><b>${o.compra ? 'Compra' : 'Venta'} ${ent(o.cant)} ${o.symbol}</b><div class="num" style="font-size:11.5px;color:var(--gris)">a ${nf(o.precio, decs(o.precio || 1))}${o.plazo ? ' · ' + o.plazo : ''} · ${o.estado}</div></div></div>`).join('') +
-    '<div class="nota">«Mover» = cancela y carga una nueva al precio que elijas (la API no permite modificar). Mover y cancelar piden huella o PIN.</div>';
+    '<div class="nota">«Mover» = cancela y carga una nueva al precio que elijas (la API no permite modificar): pide huella o PIN. «Cancelar» es directo: tocalo dos veces.</div>';
   // (etapa 3) botones en las órdenes vivas
   document.querySelectorAll('#ordenes .orden').forEach((el, i) => { const o = OPS_HOY[i]; if (!o || !o.vivo || !o.id) return;
-    el.insertAdjacentHTML('beforeend', `<div class="acc"><button class="mini" data-m="${i}">Mover</button><button class="mini rojo" data-x="${i}">Cancelar</button></div>`); });
-  document.querySelectorAll('#ordenes [data-x]').forEach(b => b.onclick = () => cancelarOrden(OPS_HOY[+b.dataset.x]));
+    el.insertAdjacentHTML('beforeend', `<div class="acc"><button class="mini" data-m="${i}">Mover</button>${SEGURO.id === o.id && SEGURO.hasta > Date.now() ? `<button class="mini" style="background:var(--rojo);color:#fff;border-color:var(--rojo)" data-x="${i}">¿Seguro?</button>` : `<button class="mini rojo" data-x="${i}">Cancelar</button>`}</div>`); });
+  document.querySelectorAll('#ordenes [data-x]').forEach(b => b.onclick = () => cancelarOrden(OPS_HOY[+b.dataset.x], b));
   document.querySelectorAll('#ordenes [data-m]').forEach(b => b.onclick = () => empezarMover(OPS_HOY[+b.dataset.m]));
 }
 
@@ -1183,9 +1183,17 @@ $('bRevisar').onclick = () => {
     setTimeout(() => { leerOrdenesHoy(); leerSaldos(); leerPosiciones(); }, 800);
   };
 };
-async function cancelarOrden(o) {
-  if (!confirm(`¿Cancelar tu ${o.compra ? 'compra' : 'venta'} de ${ent(o.cant - o.hecho)} ${o.symbol} a ${nf(o.precio, decs(o.precio))}?`)) return;
-  if (!(await confirmarIdentidad())) return;
+/* (1/12) Cancelar es directo: sin huella ni PIN (cancelar no compromete dinero). Para evitar un toque sin querer,
+   el primer toque cambia el botón a «¿Seguro?» y el segundo (dentro de 3 s) cancela. */
+let SEGURO = { id: null, hasta: 0 };                               // orden con el «¿Seguro?» activo (sobrevive al repintado cada 5 s)
+async function cancelarOrden(o, btn) {
+  if (!(SEGURO.id === o.id && SEGURO.hasta > Date.now())) {
+    SEGURO = { id: o.id, hasta: Date.now() + 3000 }; pintarOrdenes();
+    setTimeout(() => { if (SEGURO.id === o.id && SEGURO.hasta <= Date.now()) { SEGURO.id = null; pintarOrdenes(); } }, 3050);
+    return;
+  }
+  SEGURO.id = null;
+  if (btn) { btn.disabled = true; btn.textContent = 'Cancelando…'; }
   try { await api('/broker/orders/' + encodeURIComponent(o.id), { method: 'DELETE' }); toast('Orden cancelada'); if (MOVER && MOVER.id === o.id) salirDeMover(true); }
   catch (e) { toast('⛔ No se pudo cancelar: ' + e.message); }
   setTimeout(() => { leerOrdenesHoy(); leerSaldos(); }, 800);
