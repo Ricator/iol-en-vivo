@@ -139,6 +139,25 @@ button{font-family:inherit;cursor:pointer}
 .nav button{border:0;background:none;color:var(--gris);font-size:11px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px}
 .nav button i{font-style:normal;font-size:18px}
 @media (min-width:900px){ .nav{display:none} .app{padding-bottom:30px} }
+.lados{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.lados button{padding:11px;border-radius:12px;border:2px solid var(--linea);background:var(--card2);color:var(--tinta);font-weight:900;font-size:14px}
+.lados button.c.on{background:var(--verde);border-color:var(--verde);color:#fff}.lados button.v.on{background:var(--rojo);border-color:var(--rojo);color:#fff}
+.fila2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tipo{display:flex;gap:10px;font-size:12px;color:var(--gris);margin:-4px 0 10px;align-items:center}.tipo label{display:flex;gap:4px;align-items:center}
+.resumen{background:var(--card2);border-radius:12px;padding:10px;font-size:12.5px;margin:6px 0 8px}
+.resumen div{display:flex;justify-content:space-between;padding:2px 0}.resumen .t{font-weight:800;border-top:1px solid var(--linea);margin-top:4px;padding-top:6px}
+.todo{display:flex;align-items:center;gap:8px;margin:-4px 0 8px;font-size:11.5px;color:var(--gris);flex-wrap:wrap}
+.mini{border:1px solid var(--linea);background:var(--card2);color:var(--tinta);border-radius:8px;padding:5px 8px;font-size:11.5px;font-weight:700}
+.mini.rojo{color:var(--rojo);border-color:var(--rojo)}
+.alerta{font-size:12px;color:var(--ambar);margin-bottom:8px}.alerta.stop{color:var(--rojo)}
+.moviendo{background:var(--ambarBg);border:1px solid var(--ambar);border-radius:12px;padding:9px 11px;font-size:12.5px;margin-bottom:10px;display:flex;gap:8px;align-items:center}
+.moviendo button{margin-left:auto}
+.velo{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:30}
+.modal{background:var(--card);width:100%;max-width:440px;border-radius:22px 22px 0 0;padding:20px;max-height:90vh;overflow:auto}
+@media (min-width:900px){ .velo{align-items:center} .modal{border-radius:22px} }
+.modal h3{margin:0 0 10px;font-size:18px}
+.orden .acc{margin-left:auto;display:flex;gap:4px}
+.punta{cursor:pointer}
 .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--card2);color:var(--tinta);border:1px solid var(--linea);padding:10px 16px;border-radius:12px;font-weight:700;z-index:40;box-shadow:0 8px 20px rgba(0,0,0,.3);max-width:90vw}
 </style>
 </head>
@@ -179,7 +198,7 @@ button{font-family:inherit;cursor:pointer}
     <button class="ico" id="bBloq" title="Bloquear">🔒</button>
     <button class="ico" id="bAjustes" title="Ajustes">⚙</button>
   </div>
-  <div class="lectura">Etapa 2 · SOLO LECTURA: todavía no se pueden cargar ni cancelar órdenes</div>
+  <div class="lectura" id="cartelEtapa">Etapa 3 · órdenes habilitadas: se ejecutan en tu cuenta real</div>
   <div id="avisos"></div>
   <div class="saldos" id="saldos"></div>
   <div class="favs" id="favs"></div>
@@ -194,7 +213,7 @@ button{font-family:inherit;cursor:pointer}
         <div class="rango" id="rango"></div>
         <div class="meta"><span id="vol"></span><span id="act"></span></div>
       </div>
-      <div class="card"><h2><span>Libro de órdenes · 5 puntas</span><span class="s" id="libroHora"></span></h2>
+      <div class="card"><h2><span>Libro de órdenes · 5 puntas</span><span class="s"><span id="libroHora"></span> · tocá un precio → orden</span></h2>
         <div class="libro">
           <div class="lado compra"><h3 class="p3"><span>Cant.</span><span id="hMonB">Monto</span><span>Compra</span></h3><div id="bids"></div></div>
           <div class="lado venta"><h3 class="p3"><span>Venta</span><span id="hMonA">Monto</span><span>Cant.</span></h3><div id="asks"></div></div></div>
@@ -205,6 +224,16 @@ button{font-family:inherit;cursor:pointer}
         <div class="nota">Desde que abriste la app (la API no da las anteriores del día). Verde = la inició un comprador (tomó la punta vendedora) · rojo = un vendedor · gris = no se sabe.</div></div>
     </div>
     <div class="col">
+      <div class="card" id="cOrden"><h2><span>Nueva orden</span><span class="s" id="tkOrden"></span></h2>
+        <div class="lados"><button class="c on" data-l="c">COMPRAR</button><button class="v" data-l="v">VENDER</button></div>
+        <div class="tipo"><label><input type="radio" name="tipo" id="tLimite" checked> Límite</label><label><input type="radio" name="tipo" id="tMercado"> A mercado</label><span style="margin-left:auto" id="vence"></span></div>
+        <div class="moviendo oculto" id="moviendo"></div>
+        <div class="fila2"><label class="campo"><span id="lPrecio">Precio</span><input class="num" id="iPrecio" inputmode="decimal"></label>
+          <label class="campo"><span id="lCant">Cantidad</span><input class="num" id="iCant" inputmode="numeric"></label></div>
+        <div class="todo"><button class="mini" id="bTodo">Usar todo mi disponible</button><span id="dispTxt"></span></div>
+        <div class="resumen num" id="resumen"></div>
+        <div class="alerta" id="alerta"></div>
+        <button class="btn" id="bRevisar" style="background:var(--verde)">Revisar orden</button></div>
       <div class="card"><h2><span>Mis órdenes de hoy</span><span class="s">se revisa cada 5 s</span></h2><div id="ordenes"><div class="vacio">Leyendo…</div></div></div>
       <div class="card"><h2><span>Histórico · velas diarias</span></h2>
         <div class="periodos" id="periodos"></div><div style="position:relative"><svg id="velas" viewBox="0 0 440 190" width="100%" style="touch-action:pan-y"></svg><div id="velaInfo" class="velainfo oculto"></div></div>
@@ -221,6 +250,8 @@ button{font-family:inherit;cursor:pointer}
   <div class="card" style="max-width:520px">
     <label class="campo"><span>Duración de la sesión (desde que ponés la contraseña)</span><select id="aHoras"><option value="1">1 hora</option><option value="2">2 horas</option><option value="4">4 horas</option><option value="6">6 horas</option><option value="8">8 horas</option></select></label>
     <label class="campo"><span>Marcar como 🐋 las operaciones de (en US$; en pesos se pasa al dólar MEP del día)</span><select id="aBallena"><option>10000</option><option>20000</option><option>50000</option><option>100000</option></select></label>
+    <div class="fila2"><label class="campo"><span>Tope por orden en US$</span><input id="aTopeU" class="num" inputmode="numeric"></label>
+      <label class="campo"><span>Tope por orden en $</span><input id="aTopeP" class="num" inputmode="numeric"></label></div>
     <label class="campo"><span>Puente (dirección de tu worker de Cloudflare)</span><input id="aPuente" autocapitalize="off"></label>
     <label class="campo"><span>Favoritos (separados por coma)</span><input id="aFavs" autocapitalize="characters"></label>
     <button class="btn" id="bGuardar">Guardar</button>
@@ -243,7 +274,7 @@ const LS = {                                                       // almacenami
   set(k, v) { try { localStorage.setItem('iol.' + k, JSON.stringify(v)); } catch (e) {} },
   del(k) { try { localStorage.removeItem('iol.' + k); } catch (e) {} }
 };
-const AJ = Object.assign({ horas: 4, ballena: 20000, puente: '', favs: null }, LS.get('ajustes', {}));
+const AJ = Object.assign({ horas: 4, ballena: 20000, puente: '', favs: null, topeU: 5000, topeP: 5000000 }, LS.get('ajustes', {}));
 const nf = (x, d = 2) => (x === null || x === undefined || isNaN(x)) ? '—' : Number(x).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const ent = x => (x === null || x === undefined || isNaN(x)) ? '—' : Math.round(x).toLocaleString('es-AR');
 const decs = p => p >= 1000 ? 0 : p >= 1 ? 2 : 4;
@@ -470,7 +501,7 @@ function pintarSesion() { const s = LS.get('sesion', null);
 async function leerSaldos() {
   try {
     const [ar, us] = await Promise.all([api('/broker/accounts/AR/balances'), api('/broker/accounts/US/balances').catch(() => null)]);
-    SALDOS = { ar, us }; pintarSaldos();
+    SALDOS = { ar, us }; pintarSaldos(); if (TK) recalcular();
   } catch (e) { console.warn('saldos', e); }
 }
 function pintarSaldos() {
@@ -531,6 +562,7 @@ async function elegirActivo(s) {
   if (!Q[s] || Q[s].por100 === undefined) { try { tipoDe(s, await api('/broker/assets/' + encodeURIComponent(s))); } catch (e) {} }
   await leerCotizacion(s);
   leerLibroREST(s); leerVelas(s); leerHistorial(s);
+  if (!MOVER || MOVER.symbol !== s) { salirDeMover(true); prepararForm(); }
   suscribirLibro(viejo, s);
 }
 document.querySelectorAll('#plazo button').forEach(b => b.onclick = () => {
@@ -597,6 +629,9 @@ function pintarLibro() {
   const b = L.bids[0], a = L.asks[0];
   $('spread').textContent = b && a ? 'diferencia entre puntas ' + nf(a.p - b.p, d) + ' (' + nf((a.p - b.p) / a.p * 100) + ' %)' : 'sin puntas de un lado';
   $('libroHora').textContent = L.hora ? L.hora.toLocaleTimeString('es-AR') : '';
+  document.querySelectorAll('#bids .punta, #asks .punta').forEach(el => el.onclick = () => {
+    const pr = el.querySelector('.p'); if (!pr) return;
+    $('tLimite').checked = true; $('iPrecio').disabled = false; $('iPrecio').value = pr.textContent; recalcular(); $('cOrden').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -699,8 +734,13 @@ function pintarOrdenes() {
   const E = { pend: 'Pendiente', ejec: 'Ejecutada', parc: 'Parcial', canc: 'Cancelada' };
   $('ordenes').innerHTML = !OPS_HOY.length ? '<div class="vacio">Sin órdenes hoy.</div>' : OPS_HOY.map(o =>
     `<div class="orden"><span class="estado ${o.est}">${E[o.est]}${o.est === 'parc' ? ' ' + ent(o.hecho) + '/' + ent(o.cant) : ''}</span>
-      <div style="min-width:0"><b>${o.compra ? 'Compra' : 'Venta'} ${ent(o.cant)} ${o.symbol}</b><div class="num" style="font-size:11.5px;color:var(--gris)">a ${nf(o.precio, decs(o.precio || 1))}${o.plazo ? ' · ' + o.plazo : ''} · ${o.estado}</div></div></div>`).join('') +
-    '<div class="nota">Cargar, mover y cancelar: etapa 3.</div>';
+      <div style="min-width:0;flex:1"><b>${o.compra ? 'Compra' : 'Venta'} ${ent(o.cant)} ${o.symbol}</b><div class="num" style="font-size:11.5px;color:var(--gris)">a ${nf(o.precio, decs(o.precio || 1))}${o.plazo ? ' · ' + o.plazo : ''} · ${o.estado}</div></div></div>`).join('') +
+    '<div class="nota">«Mover» = cancela y carga una nueva al precio que elijas (la API no permite modificar). Mover y cancelar piden huella o PIN.</div>';
+  // (etapa 3) botones en las órdenes vivas
+  document.querySelectorAll('#ordenes .orden').forEach((el, i) => { const o = OPS_HOY[i]; if (!o || !o.vivo || !o.id) return;
+    el.insertAdjacentHTML('beforeend', `<div class="acc"><button class="mini" data-m="${i}">Mover</button><button class="mini rojo" data-x="${i}">Cancelar</button></div>`); });
+  document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => cancelarOrden(OPS_HOY[+b.dataset.x]));
+  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => empezarMover(OPS_HOY[+b.dataset.m]));
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -801,11 +841,187 @@ async function leerHistorial(s) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
+   11b · ETAPA 3 · ÓRDENES: cargar (límite por defecto), estimar, confirmar con huella o PIN, cancelar y mover
+   ─ Cargar:   POST /broker/orders          (con X-Idempotency-Key: si se reintenta, IOL no la duplica)
+   ─ Estimar:  POST /broker/orders/estimate (comisión, derechos e IVA que calcula IOL antes de enviar)
+   ─ Cancelar: DELETE /broker/orders/{id}   (solo pendientes o en curso)
+   ─ Mover:    cancelar y, SOLO si la cancelación salió bien, cargar la nueva.
+   ═══════════════════════════════════════════════════════════════════════════ */
+let LADO = 'c', MOVER = null, EST = null;
+/* Lee números escritos a la argentina («1.234,56») o con punto decimal («1234.5») */
+const num = v => { let t = String(v).replace(/[^\d,.-]/g, '');
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');          // coma = decimal, puntos = miles
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');        // «1.500» = mil quinientos
+  return parseFloat(t); };
+let TOT = 0;                                                       // total de la orden en pantalla (para el tope)
+const lote = () => { const c = (Q[TK] || {}).cot; return (c && c.lot_size) || 1; };
+const monedaTK = () => { const c = (Q[TK] || {}).cot; return c && c.currency === 'ARS' ? 'ARS' : 'USD'; };
+const COSTO = 0.005 * 1.21 + 0.0001;                       // solo para «todo mi disponible» (el total exacto lo da IOL)
+/* Disponible para comprar: contado inmediato de la moneda del activo (el saldo que muestra IOL). Si estás moviendo
+   una compra, se le suma lo que esa orden tenía reservado. */
+function disponible() {
+  const o = SALDOS && SALDOS.ar && SALDOS.ar[monedaTK() === 'ARS' ? 'ars' : 'usd'];
+  let d = o && o.available ? Number(o.available.t0) || 0 : 0;
+  if (MOVER && MOVER.compra && MOVER.symbol === TK) d += montoDe(TK, MOVER.precio, MOVER.cant - MOVER.hecho) * (1 + COSTO);
+  return d;
+}
+/* Libres para vender: lo disponible de la posición (+ lo de la venta que estás moviendo) */
+function libres() {
+  const p = POS.find(x => x.instrument && x.instrument.symbol === TK), a = p && p.availability;
+  let n = a && a.quantity_available !== undefined ? a.quantity_available : (p ? p.quantity : 0);
+  if (MOVER && !MOVER.compra && MOVER.symbol === TK) n += MOVER.cant - MOVER.hecho;
+  return n || 0;
+}
+function elegirLado(l) { LADO = l; document.querySelectorAll('.lados button').forEach(b => b.classList.toggle('on', b.dataset.l === l));
+  $('bRevisar').style.background = l === 'c' ? 'var(--verde)' : 'var(--rojo)'; recalcular(); }
+document.querySelectorAll('.lados button').forEach(b => b.onclick = () => { if (MOVER) return toast('Al mover no se cambia compra/venta'); elegirLado(b.dataset.l); });
+$('tMercado').onchange = $('tLimite').onchange = () => { $('iPrecio').disabled = $('tMercado').checked; if ($('tMercado').checked) $('iPrecio').value = ''; else prepararPrecio(); recalcular(); };
+['iPrecio', 'iCant'].forEach(id => $(id).oninput = recalcular);
+function prepararPrecio() { const c = (Q[TK] || {}).cot; if (c && c.prices.current) $('iPrecio').value = nf(c.prices.current, decs(c.prices.current)); }
+function prepararForm() {
+  if (!TK) return;
+  const m = monedaTK() === 'ARS' ? '$' : 'US$';
+  $('tkOrden').textContent = TK + ' · ' + PLAZO; $('vence').textContent = 'vence hoy · ' + PLAZO;
+  $('lPrecio').textContent = 'Precio ' + m + (por100(TK) ? ' (c/100 VN)' : '');
+  $('lCant').textContent = (por100(TK) ? 'Nominales' : 'Cantidad') + ' · de a ' + ent(lote());
+  $('tLimite').checked = true; $('iPrecio').disabled = false; prepararPrecio(); $('iCant').value = '';
+  recalcular();
+}
+$('bTodo').onclick = () => {
+  const pr = $('tMercado').checked ? (((Q[TK] || {}).ba || {}).P || ((Q[TK] || {}).cot || {}).prices.current) : num($('iPrecio').value);
+  if (!(pr > 0)) return toast('Poné un precio primero');
+  const L = lote(), x = por100(TK) ? pr / 100 : pr;
+  let n = LADO === 'c' ? Math.floor(disponible() / (x * (1 + COSTO))) : libres();
+  n = Math.floor(n / L) * L;                                       // múltiplo de la lámina
+  $('iCant').value = n; recalcular();
+};
+/* Resumen: primero una cuenta local; en medio segundo, la estimación de IOL (comisión, derechos, IVA) */
+let tEst = null;
+function recalcular() {
+  if (!TK) return;
+  const m = monedaTK() === 'ARS' ? '$ ' : 'US$ ', mercado = $('tMercado').checked;
+  const pr = mercado ? (((Q[TK] || {}).cot || {}).prices || {}).current : num($('iPrecio').value), c = num($('iCant').value) || 0;
+  $('bTodo').textContent = LADO === 'c' ? 'Usar todo mi disponible' : 'Vender toda la tenencia';
+  $('dispTxt').innerHTML = LADO === 'c' ? `disponible CI <b class="num">${m}${nf(disponible())}</b>` : `libres para vender <b class="num">${ent(libres())}</b>`;
+  const bruto = pr > 0 ? montoDe(TK, pr, c) : 0, costos = bruto * COSTO, tot = LADO === 'c' ? bruto + costos : bruto - costos;
+  TOT = bruto;
+  EST = null;
+  $('resumen').innerHTML = `<div><span>Bruto${mercado ? ' (aprox., a mercado)' : ''}</span><span>${m}${nf(bruto)}</span></div><div><span>Comisión + derechos + IVA (aprox.)</span><span>${m}${nf(costos)}</span></div>
+    <div class="t"><span>${LADO === 'c' ? 'Pagás' : 'Cobrás'} (aprox.)</span><span>${m}${nf(tot)}</span></div>`;
+  // controles: lámina, disponible, libres, tope
+  const L = lote(), tope = monedaTK() === 'ARS' ? AJ.topeP : AJ.topeU;
+  let err = '', av = '';
+  if (c && c % L) err = '⛔ La cantidad tiene que ser múltiplo de ' + ent(L) + '.';
+  else if (LADO === 'c' && tot > disponible() + 0.01) err = '⛔ No te alcanza el disponible (contado inmediato).';
+  else if (LADO === 'v' && c > libres()) err = '⛔ No tenés tantos libres para vender.';
+  if (!err && bruto > tope) av = '⚠ Supera tu tope por orden (' + m + ent(tope) + '): te va a pedir confirmarlo.';
+  if (!err && mercado) av = (av ? av + ' ' : '') + '⚠ A mercado: no controlás el precio (puede barrer varias puntas).';
+  $('alerta').textContent = err || av; $('alerta').className = 'alerta' + (err ? ' stop' : '');
+  $('bRevisar').disabled = !!err || !c || !(pr > 0); $('bRevisar').style.opacity = $('bRevisar').disabled ? .45 : 1;
+  clearTimeout(tEst); if (c && pr > 0 && !err) tEst = setTimeout(estimar, 600);
+}
+function cuerpoOrden() {
+  const mercado = $('tMercado').checked, b = { symbol: TK, market_id: MERCADO, side: LADO === 'c' ? 'buy' : 'sell', order_type: mercado ? 'market' : 'limit',
+    quantity: num($('iCant').value), due_date: hoyTxt(), settlement_term: PLAZO };
+  if (!mercado) b.limit_price = num($('iPrecio').value);
+  return b;
+}
+async function estimar() {
+  try {
+    const d = await api('/broker/orders/estimate', { method: 'POST', body: JSON.stringify(cuerpoOrden()) });
+    EST = d; const m = monedaTK() === 'ARS' ? '$ ' : 'US$ ';
+    // IOL devuelve comisión, derechos, IVA y totales: se muestran los números que vengan, con su nombre
+    const nombres = { gross_amount: 'Bruto', amount: 'Bruto', commission: 'Comisión', market_fee: 'Derechos de mercado', fees: 'Derechos', vat: 'IVA', taxes: 'Impuestos', total: 'Total', net_amount: 'Neto', total_amount: 'Total' };
+    const filas = Object.entries(d || {}).filter(([k, v]) => typeof v === 'number');
+    if (filas.length) $('resumen').innerHTML = filas.map(([k, v], i) => `<div class="${/total|net/i.test(k) ? 't' : ''}"><span>${nombres[k] || k}</span><span>${m}${nf(v)}</span></div>`).join('') +
+      '<div style="justify-content:flex-end;color:var(--gris);font-size:10.5px">estimación de IOL</div>';
+  } catch (e) { console.warn('estimar', e); }                      // si falla, queda la cuenta aproximada
+}
+
+/* ── Confirmación: resumen + tope + huella o PIN ── */
+function modal(html) { const d = document.createElement('div'); d.className = 'velo'; d.innerHTML = `<div class="modal">${html}</div>`; document.body.appendChild(d); return d; }
+$('bRevisar').onclick = () => {
+  const b = cuerpoOrden(), m = monedaTK() === 'ARS' ? '$' : 'US$', tope = monedaTK() === 'ARS' ? AJ.topeP : AJ.topeU;
+  const pasa = TOT > tope;                                           // el tope se mide sobre el monto bruto de la orden
+  const v = modal(`<h3>${MOVER ? '↔ Mover: ' : ''}${LADO === 'c' ? '🟢 Comprar' : '🔴 Vender'} ${ent(b.quantity)} ${TK}</h3>
+    ${MOVER ? `<p class="nota" style="margin-top:0">1) se cancela tu orden a ${nf(MOVER.precio, decs(MOVER.precio))} · 2) recién si la cancelación sale bien, se carga esta.</p>` : ''}
+    <div class="resumen num"><div><span>Tipo</span><span>${b.order_type === 'market' ? 'A MERCADO' : 'Límite'} · vence hoy · ${PLAZO}</span></div>
+      ${b.limit_price ? `<div><span>Precio</span><span>${m} ${nf(b.limit_price, decs(b.limit_price))}</span></div>` : ''}${$('resumen').innerHTML}</div>
+    ${pasa ? `<label class="chk" style="color:var(--ambar)"><input type="checkbox" id="cTope"> <span>Sí, supera mi tope de ${m} ${ent(tope)}: la quiero igual.</span></label>` : ''}
+    ${b.order_type === 'market' ? `<label class="chk" style="color:var(--ambar)"><input type="checkbox" id="cMerc"> <span>Entiendo que a mercado no controlo el precio.</span></label>` : ''}
+    <p class="nota" style="margin-top:0">Se ejecuta en tu cuenta real. Para enviar te pide huella o PIN.</p>
+    <button class="btn" id="mEnviar" style="background:${LADO === 'c' ? 'var(--verde)' : 'var(--rojo)'}">Confirmar y enviar</button>
+    <button class="btn sec" id="mCancelar">Volver</button>`);
+  v.querySelector('#mCancelar').onclick = () => v.remove();
+  v.querySelector('#mEnviar').onclick = async () => {
+    if (pasa && !v.querySelector('#cTope').checked) return toast('Tildá la confirmación del tope');
+    if (b.order_type === 'market' && !v.querySelector('#cMerc').checked) return toast('Tildá la confirmación de «a mercado»');
+    const btn = v.querySelector('#mEnviar'); btn.disabled = true; btn.textContent = 'Verificando…';
+    if (!(await confirmarIdentidad())) { btn.disabled = false; btn.textContent = 'Confirmar y enviar'; return; }
+    btn.textContent = 'Enviando…';
+    try {
+      if (MOVER) { await api('/broker/orders/' + encodeURIComponent(MOVER.id), { method: 'DELETE' }); }
+      const r = await api('/broker/orders', { method: 'POST', headers: { 'X-Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(b) });
+      v.remove(); toast((MOVER ? 'Orden movida' : 'Orden enviada') + (r && r.order_id ? ' · n° ' + r.order_id : ''));
+      salirDeMover(true); $('iCant').value = ''; recalcular();
+    } catch (e) {
+      v.remove(); toast('⛔ ' + (MOVER ? 'No se pudo mover: ' : 'IOL no la aceptó: ') + e.message);
+    }
+    setTimeout(() => { leerOrdenesHoy(); leerSaldos(); leerPosiciones(); }, 800);
+  };
+};
+async function cancelarOrden(o) {
+  if (!confirm(`¿Cancelar tu ${o.compra ? 'compra' : 'venta'} de ${ent(o.cant - o.hecho)} ${o.symbol} a ${nf(o.precio, decs(o.precio))}?`)) return;
+  if (!(await confirmarIdentidad())) return;
+  try { await api('/broker/orders/' + encodeURIComponent(o.id), { method: 'DELETE' }); toast('Orden cancelada'); if (MOVER && MOVER.id === o.id) salirDeMover(true); }
+  catch (e) { toast('⛔ No se pudo cancelar: ' + e.message); }
+  setTimeout(() => { leerOrdenesHoy(); leerSaldos(); }, 800);
+}
+async function empezarMover(o) {
+  if (o.symbol !== TK) await elegirActivo(o.symbol);
+  MOVER = o; elegirLado(o.compra ? 'c' : 'v');
+  $('tLimite').checked = true; $('iPrecio').disabled = false;
+  $('iPrecio').value = nf(o.precio, decs(o.precio)); $('iCant').value = o.cant - o.hecho;
+  $('moviendo').classList.remove('oculto');
+  $('moviendo').innerHTML = `<span>↔ Moviendo tu ${o.compra ? 'compra' : 'venta'} de <b>${ent(o.cant - o.hecho)}</b>${o.hecho ? ' (lo que falta de ' + ent(o.cant) + ')' : ''} a <b>${nf(o.precio, decs(o.precio))}</b>. Cambiá precio o cantidad.</span><button class="mini" id="bNoMover">✕</button>`;
+  $('bNoMover').onclick = () => salirDeMover(true);
+  $('bRevisar').textContent = 'Revisar cambio'; recalcular(); $('cOrden').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function salirDeMover(limpiar) { MOVER = null; $('moviendo').classList.add('oculto'); $('bRevisar').textContent = 'Revisar orden'; if (limpiar) recalcular(); }
+
+/* ── Identidad antes de operar: huella (si la sesión la tiene) o PIN; sin sesión guardada, la contraseña ── */
+function confirmarIdentidad() {
+  return new Promise(async listo => {
+    const s = sesionVigente();
+    if (s && s.bio) { try { const sec = await huellaSecreto(s.bio.id); if (sec) return listo(true); } catch (e) { /* sigue con PIN */ } }
+    const v = modal(s ? `<h3>Confirmá con tu PIN</h3><input id="mPin" type="password" inputmode="numeric" maxlength="4" class="num" style="width:100%;padding:12px;font-size:22px;text-align:center;border-radius:12px;border:1px solid var(--linea);background:var(--card2);color:var(--tinta)">
+        <div class="error" id="mErr"></div><button class="btn" id="mOk">Confirmar</button><button class="btn sec" id="mNo">Cancelar</button>`
+      : `<h3>Confirmá con tu contraseña</h3><input id="mPin" type="password" style="width:100%;padding:12px;font-size:16px;border-radius:12px;border:1px solid var(--linea);background:var(--card2);color:var(--tinta)">
+        <div class="error" id="mErr"></div><button class="btn" id="mOk">Confirmar</button><button class="btn sec" id="mNo">Cancelar</button>`);
+    v.querySelector('#mPin').focus();
+    v.querySelector('#mNo').onclick = () => { v.remove(); listo(false); };
+    v.querySelector('#mOk').onclick = async () => {
+      const x = v.querySelector('#mPin').value;
+      try {
+        if (s) { await descifrar(await llavePIN(x, deb64(s.pin.sal)), s.pin); LS.del('fallos'); }
+        else await ingresar(LS.get('usuario', ''), x);
+        v.remove(); listo(true);
+      } catch (e) {
+        if (s) { const f = (LS.get('fallos', 0) || 0) + 1; LS.set('fallos', f);
+          if (f >= 3) { v.remove(); listo(false); borrarSesion(); toast('3 PIN equivocados: se borró la sesión'); return bloquear(); } }
+        v.querySelector('#mErr').textContent = s ? 'PIN equivocado' : 'Contraseña equivocada';
+      }
+    };
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
    12 · AJUSTES Y NAVEGACIÓN
    ═══════════════════════════════════════════════════════════════════════════ */
-$('bAjustes').onclick = () => { $('aHoras').value = AJ.horas; $('aBallena').value = AJ.ballena; $('aPuente').value = AJ.puente; $('aFavs').value = (AJ.favs || []).join(', '); ver('pAjustes'); };
+$('bAjustes').onclick = () => { $('aTopeU').value = AJ.topeU; $('aTopeP').value = AJ.topeP; $('aHoras').value = AJ.horas; $('aBallena').value = AJ.ballena; $('aPuente').value = AJ.puente; $('aFavs').value = (AJ.favs || []).join(', '); ver('pAjustes'); };
 $('bVolver').onclick = () => ver('pPanel');
 $('bGuardar').onclick = () => {
+  AJ.topeU = +$('aTopeU').value || 5000; AJ.topeP = +$('aTopeP').value || 5000000;
   AJ.horas = +$('aHoras').value; AJ.ballena = +$('aBallena').value; AJ.puente = $('aPuente').value.trim().replace(/\/+$/, '');
   AJ.favs = $('aFavs').value.split(/[,\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
   LS.set('ajustes', AJ); toast('Guardado · la duración nueva vale desde el próximo ingreso'); pintarFavs(); suscribirFavs(); ver('pPanel');
