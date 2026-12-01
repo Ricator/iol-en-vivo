@@ -190,7 +190,7 @@ button{font-family:inherit;cursor:pointer}
     <label class="campo"><span>Usuario (el de 6 caracteres, no el mail)</span><input id="iUsu" autocomplete="username" autocapitalize="off"></label>
     <label class="campo"><span>Contraseña</span><input id="iCla" type="password" autocomplete="current-password"></label>
     <label class="campo" id="campoPuente"><span>Puente (dirección de tu worker de Cloudflare)</span><input id="iPuente" placeholder="https://iol-puente.….workers.dev" autocapitalize="off"></label>
-    <label class="chk"><input type="checkbox" id="iMantener" checked> <span>Mantener sesión <b id="hTxt">4 horas</b> en este dispositivo (huella o PIN para volver a entrar)</span></label>
+    <label class="chk"><input type="checkbox" id="iMantener" checked> <span>Mantener sesión <b id="hTxt">4 horas</b> en este dispositivo (sin volver a pedirte nada; para operar, huella o PIN)</span></label>
     <button class="btn" id="bEntrar">Entrar</button>
     <div class="error" id="eIngreso"></div>
   </div>
@@ -336,7 +336,12 @@ async function ingresar(usu, cla) {
 function usarPermiso(d) {
   TOKEN = d.access_token; REFRESH = d.refresh_token || REFRESH;
   EXPIRA = Date.now() + (Number(d.expires_in) || 900) * 1000;
+  guardarAbierta();
 }
+/* (1/12) Sesión abierta: mientras dure «Mantener sesión» (las horas de Ajustes), recargar o volver a abrir la app
+   NO pide huella ni PIN. Se guarda en este equipo y se borra al vencer, al tocar 🔒 o al salir.
+   Lo que sí sigue pidiendo huella o PIN: cargar, mover y cancelar órdenes. */
+function guardarAbierta() { if (REFRESH && LS.get('sesion', null)) LS.set('abierta', { r: REFRESH, t: TOKEN, e: EXPIRA }); }
 /* Renovar el permiso antes de que venza (y volver a guardar el nuevo «refresh» encriptado) */
 let renovando = null;
 async function renovar() {
@@ -378,7 +383,7 @@ async function guardarSesion(L) {
   LS.set('sesion', s);
 }
 const sesionVigente = () => { const s = LS.get('sesion', null); return s && s.vence > Date.now() ? s : null; };
-function borrarSesion() { LS.del('sesion'); LS.del('fallos'); LLAVES = null; TOKEN = REFRESH = null; }
+function borrarSesion() { LS.del('sesion'); LS.del('abierta'); LS.del('fallos'); LLAVES = null; TOKEN = REFRESH = null; }
 
 /* Huella: crear la credencial del lector (una vez por sesión guardada) y sacar el secreto PRF */
 async function huellaCrear() {
@@ -426,7 +431,7 @@ function pinModo(m) {
   const s = LS.get('sesion', null);
   $('pinTit').textContent = m === 'elegir' ? 'Elegí un PIN de 4 dígitos' : m === 'repetir' ? 'Repetí el PIN' : 'Desbloquear';
   $('pinSub').textContent = m === 'desbloquear' ? 'Huella o PIN. La sesión vence a las ' + new Date(s.vence).toLocaleTimeString('es-AR').slice(0, 5) + '.' :
-    'Lo usás si la huella no está disponible. 3 errores = se borra la sesión de este dispositivo.';
+    'Te lo pide para cargar, mover o cancelar órdenes (si no hay huella) y después de tocar 🔒. 3 errores = se borra la sesión de este dispositivo.';
   $('bHuella').classList.toggle('oculto', !(m === 'desbloquear' && s && s.bio));
   $('bOtraVez').classList.toggle('oculto', m !== 'desbloquear');
   pintarPin(); ver('pPin');
@@ -447,7 +452,7 @@ async function pinListo() {
     if (PIN !== PIN1) { toast('No coinciden: elegilo de nuevo'); return pinModo('elegir'); }
     $('pinSub').textContent = 'Guardando… (si tu equipo tiene huella, te la va a pedir)';
     const sal = azar(16), L = { pin: { sal, llave: await llavePIN(PIN, sal) }, bio: await huellaCrear() };
-    LLAVES = L; await guardarSesion(L);
+    LLAVES = L; await guardarSesion(L); guardarAbierta();
     toast(L.bio ? 'Sesión guardada · huella activada' : 'Sesión guardada con PIN');
     return abrirPanel();
   }
@@ -483,9 +488,9 @@ async function reanudar() {
   catch (e) { borrarSesion(); toast('La sesión venció en IOL: entrá con la contraseña'); ver('pIngreso'); }
 }
 
-/* Bloqueo: manual (🔒) o después de 5 minutos en segundo plano */
+/* Bloqueo: solo manual (🔒). (1/12) Se sacó el bloqueo automático a los 5 minutos en segundo plano. */
 function bloquear() {
-  TOKEN = null; REFRESH = null; LLAVES = null; cerrarVivo();
+  LS.del('abierta'); TOKEN = null; REFRESH = null; LLAVES = null; cerrarVivo();
   $('nav').classList.add('oculto');
   if (sesionVigente()) pinModo('desbloquear'); else { borrarSesion(); ver('pIngreso'); }
 }
@@ -493,7 +498,7 @@ $('bBloq').onclick = bloquear;
 let oculto = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) oculto = Date.now();
-  else if (TOKEN && oculto && Date.now() - oculto > 5 * 60e3) bloquear();
+  else if (TOKEN && !sesionVigente() && LS.get('sesion', null)) { borrarSesion(); toast('La sesión guardada venció: entrá de nuevo'); location.reload(); }
   else if (TOKEN) { refrescarTodo(); sincronizarFavs(); if (!WS || WS.readyState > 1) conectarVivo(); }
 });
 
@@ -1235,7 +1240,14 @@ document.querySelectorAll('.nav button').forEach(b => b.onclick = () => { const 
    ═══════════════════════════════════════════════════════════════════════════ */
 pintarPeriodos();
 $('iUsu').value = LS.get('usuario', '');
-if (sesionVigente()) pinModo('desbloquear'); else { LS.del('sesion'); ver('pIngreso'); }
+const ABIERTA = LS.get('abierta', null);
+if (sesionVigente() && ABIERTA && ABIERTA.r) {                     // (1/12) entra directo, sin huella ni PIN
+  REFRESH = ABIERTA.r;
+  if (ABIERTA.t && ABIERTA.e - Date.now() > 60000) { TOKEN = ABIERTA.t; EXPIRA = ABIERTA.e; abrirPanel(); }
+  else reanudar();                                                 // el permiso de 20 min venció: se renueva solo
+}
+else if (sesionVigente()) pinModo('desbloquear');
+else { LS.del('sesion'); LS.del('abierta'); ver('pIngreso'); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
