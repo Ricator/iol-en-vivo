@@ -275,6 +275,7 @@ button{font-family:inherit;cursor:pointer}
     <label class="campo"><span>Marcar como 🐋 las operaciones de (en US$; en pesos se pasa al dólar MEP del día)</span><select id="aBallena"><option>10000</option><option>20000</option><option>50000</option><option>100000</option></select></label>
     <div class="fila2"><label class="campo"><span>Tope por orden en US$</span><input id="aTopeU" class="num" inputmode="numeric"></label>
       <label class="campo"><span>Tope por orden en $</span><input id="aTopeP" class="num" inputmode="numeric"></label></div>
+    <div class="nota" id="favsEstado" style="margin:-4px 0 12px">Favoritos: …</div>
     <label class="campo"><span>Puente (dirección de tu worker de Cloudflare)</span><input id="aPuente" autocapitalize="off"></label>
     <button class="btn" id="bGuardar">Guardar</button>
     <button class="btn sec" id="bSalir">Salir y borrar la sesión de este dispositivo</button>
@@ -493,7 +494,7 @@ let oculto = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) oculto = Date.now();
   else if (TOKEN && oculto && Date.now() - oculto > 5 * 60e3) bloquear();
-  else if (TOKEN) { refrescarTodo(); if (!WS || WS.readyState > 1) conectarVivo(); }
+  else if (TOKEN) { refrescarTodo(); sincronizarFavs(); if (!WS || WS.readyState > 1) conectarVivo(); }
 });
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -506,7 +507,7 @@ async function abrirPanel() {
   if (!AJ.favs) { AJ.favs = POS.map(p => p.instrument && p.instrument.symbol).filter(Boolean).slice(0, 12); if (!AJ.favs.length) AJ.favs = ['AL30D']; LS.set('ajustes', AJ); }
   if (!TK) TK = AJ.favs[0];
   pintarFavs(); await elegirActivo(TK);
-  leerOrdenesHoy(); conectarVivo();
+  leerOrdenesHoy(); conectarVivo(); sincronizarFavs();
   relojes.forEach(clearInterval);
   relojes = [setInterval(() => { if (TOKEN && !document.hidden) leerOrdenesHoy(); }, 5000),
              setInterval(() => { if (TOKEN && !document.hidden) leerSaldos(); }, 30000),
@@ -572,7 +573,7 @@ function pintarFavs() {
     '<div class="fav mas" id="fMas" title="Buscar activo">🔍</div>';
   document.querySelectorAll('.fav[data-t]').forEach(f => {
     f.onclick = () => elegirActivo(f.dataset.t);
-    let t; f.onpointerdown = () => t = setTimeout(() => { if (confirm('¿Quitar ' + f.dataset.t + ' de favoritos?')) { AJ.favs = AJ.favs.filter(x => x !== f.dataset.t); LS.set('ajustes', AJ); pintarFavs(); suscribirFavs(); } }, 700);
+    let t; f.onpointerdown = () => t = setTimeout(() => { if (confirm('¿Quitar ' + f.dataset.t + ' de favoritos?')) { AJ.favs = AJ.favs.filter(x => x !== f.dataset.t); AJ.favsHora = Date.now(); LS.set('ajustes', AJ); subirFavs(); pintarFavs(); suscribirFavs(); } }, 700);
     f.onpointerup = f.onpointerleave = () => clearTimeout(t); });
   $('fMas').onclick = () => abrirSelector();
 }
@@ -605,14 +606,17 @@ const CATALOGO = {                                                 // ticker en 
   GD29: 'Global 2029', GD30: 'Global 2030', GD35: 'Global 2035', GD38: 'Global 2038', GD41: 'Global 2041', GD46: 'Global 2046',
   // Cedears
   AAPL: 'Apple', MSFT: 'Microsoft', GOOGL: 'Alphabet', AMZN: 'Amazon', NVDA: 'Nvidia', META: 'Meta', TSLA: 'Tesla', KO: 'Coca-Cola',
-  MELI: 'Mercado Libre', VIST: 'Vista Energy', BRKB: 'Berkshire', SPY: 'S&P 500 (ETF)', QQQ: 'Nasdaq 100 (ETF)', DIA: 'Dow Jones (ETF)'
+  MELI: 'Mercado Libre', VIST: 'Vista Energy', ANT: 'Anthropic', AMD: 'AMD', NFLX: 'Netflix', DISN: 'Disney', BABA: 'Alibaba', GLOB: 'Globant', BRKB: 'Berkshire', SPY: 'S&P 500 (ETF)', QQQ: 'Nasdaq 100 (ETF)', DIA: 'Dow Jones (ETF)'
 };
 let PEST = 'fav', tBusca = null;
+/* (1/12) Lo que encontraste buscando en IOL queda en la lista «Todos» de este equipo */
+const EXTRAS = LS.get('extras', []);
+const sumarExtra = s => { if (!EXTRAS.includes(s) && !CATALOGO[s]) { EXTRAS.push(s); LS.set('extras', EXTRAS.slice(-200)); AJ.favsHora = Date.now(); LS.set('ajustes', AJ); subirFavs(); } };
 const misSimbolos = () => POS.map(p => p.instrument && p.instrument.symbol).filter(Boolean);
 const esFav = s => (AJ.favs || []).includes(s);
 function marcarFav(s) {
   AJ.favs = esFav(s) ? AJ.favs.filter(x => x !== s) : [...(AJ.favs || []), s];
-  LS.set('ajustes', AJ); toast(esFav(s) ? '★ ' + s + ' en favoritos' : s + ' fuera de favoritos');
+  AJ.favsHora = Date.now(); LS.set('ajustes', AJ); subirFavs(); toast(esFav(s) ? '★ ' + s + ' en favoritos' : s + ' fuera de favoritos');
   pintarFavs(); pintarEstrella(); suscribirFavs();
 }
 function pintarEstrella() { $('estrella').classList.toggle('on', !!TK && esFav(TK)); }
@@ -637,7 +641,7 @@ function pintarSelector() {
   const q = $('sQ').value.trim().toUpperCase(), mios = misSimbolos();
   $('sPest').querySelectorAll('button').forEach(b => b.classList.toggle('on', !q && b.dataset.p === PEST));
   // con texto busca en TODO; sin texto, en la pestaña elegida
-  const todos = [...new Set([...(AJ.favs || []), ...mios, ...Object.keys(CATALOGO), ...Object.keys(Q).filter(s => Q[s].cot)])];
+  const todos = [...new Set([...(AJ.favs || []), ...mios, ...Object.keys(CATALOGO), ...EXTRAS, ...Object.keys(Q).filter(s => Q[s].cot)])];
   let base = q ? todos : PEST === 'fav' ? (AJ.favs || []) : PEST === 'mios' ? mios : todos;
   const nombre = s => (Q[s] && Q[s].nombre) || CATALOGO[s] || CATALOGO[s.replace(/[DCO]$/, '')] || '';
   if (q) base = base.filter(s => s.includes(q) || nombre(s).toUpperCase().includes(q))
@@ -653,6 +657,7 @@ function pintarSelector() {
   $('sLista').querySelectorAll('.sfila[data-s]').forEach(f => f.onclick = () => { $('selector').remove(); elegirActivo(f.dataset.s); });
   $('sLista').querySelectorAll('[data-f]').forEach(b => b.onclick = e => { e.stopPropagation(); marcarFav(b.dataset.f); pintarSelector(); });
   if ($('sIOL')) $('sIOL').onclick = buscarEnIOL;
+  if (q.length >= 2) sondear(q);                        // busca en IOL sin que tengas que tocar nada
   precioDeLista(base.slice(0, 25));                                // trae precios de lo visible que falte
 }
 /* Precios para la lista: de a 4 pedidos a la vez, solo los que no tienen cotización de los últimos 60 s */
@@ -670,11 +675,67 @@ async function precioDeLista(lst) {
   TRAYENDO = false;
 }
 function pintarSelectorSinPrecios() { const y = $('sLista') && $('sLista').scrollTop; const t = TRAYENDO; TRAYENDO = true; pintarSelector(); TRAYENDO = t; if ($('sLista')) $('sLista').scrollTop = y; }
+/* (1/12) Sondeo automático: prueba XXX, XXXD y XXXC (y XXXO para ON) contra la cotización de IOL.
+   Lo que existe aparece en la lista con su precio (ej. ANT → ANT, ANTD, ANTC). Cada texto se consulta una sola vez. */
+const SONDEADOS = new Set(); let tSondeo = null;
+function sondear(q) {
+  clearTimeout(tSondeo);
+  tSondeo = setTimeout(async () => {
+    if (SONDEADOS.has(q) || !/^[A-Z0-9]{2,8}$/.test(q)) return; SONDEADOS.add(q);
+    let hubo = false;
+    await Promise.all([q, q + 'D', q + 'C', q + 'O'].map(s => existeEnIOL(s).then(ok => { if (ok) { sumarExtra(s); hubo = true; } })));
+    if (hubo && $('selector') && $('sQ').value.trim().toUpperCase() === q) pintarSelectorSinPrecios();
+  }, 500);
+}
+/* ¿Existe? Primero la cotización (sirve para todo: acciones, Cedears, bonos, ON); el nombre, de /broker/assets si responde */
+async function existeEnIOL(s) {
+  if (Q[s] && Q[s].cot) return true;
+  try {
+    const c = await api(`/broker/market-data/${encodeURIComponent(s)}/quote?market=${MERCADO}&term=${PLAZO}`);
+    if (!c || !c.prices) return false;
+    const q = Q[s] = Q[s] || {}; q.cot = c; q.cotHora = Date.now(); q.falla = false;
+    api('/broker/assets/' + encodeURIComponent(s)).then(a => { tipoDe(s, a); }).catch(() => {});
+    return true;
+  } catch (e) { return false; }
+}
 async function buscarEnIOL() {
   const s = $('sQ').value.trim().toUpperCase(); if (!s) return;
   $('sLista').innerHTML = '<div class="vacio">Consultando a IOL…</div>';
-  try { const a = await api('/broker/assets/' + encodeURIComponent(s)); tipoDe(s, a); $('selector').remove(); elegirActivo(s); }
-  catch (e) { $('sLista').innerHTML = `<div class="vacio">IOL no encontró «${s}». Revisá el ticker (en IOL figura igual).</div>`; }
+  if (await existeEnIOL(s)) { sumarExtra(s); $('selector').remove(); return elegirActivo(s); }
+  { $('sLista').innerHTML = `<div class="vacio">IOL no encontró «${s}». Revisá el ticker (en IOL figura igual).</div>`; }
+}
+
+/* ── (1/12) 5c · FAVORITOS COMPARTIDOS (PC ↔ teléfono) ─────────────────────────────────────────────
+   La lista vive en este equipo y, además, en tu puente de Cloudflare (/favs). Gana la versión más nueva
+   (cada cambio lleva su hora). La primera vez que un equipo se sincroniza, se JUNTAN las dos listas para
+   no perder nada. Si el puente todavía no tiene el almacenamiento (FAVS), la app sigue igual, solo local. */
+let tSubir = null;
+function estadoFavs(t) { const e = $('favsEstado'); if (e) e.textContent = 'Favoritos: ' + t; }
+async function sincronizarFavs() {
+  let nube;
+  try { const r = await api('/favs'); nube = r && 'data' in r ? r.data : r; }
+  catch (e) { estadoFavs('solo en este equipo (' + e.message + ')'); return; }
+  const union = (a, b) => [...new Set([...(a || []), ...(b || [])])];
+  if (!nube || !nube.favs) { AJ.favsHora = AJ.favsHora || Date.now(); LS.set('ajustes', AJ); return subirFavs(true); }   // nube vacía: se sube la de acá
+  if (!LS.get('favsSync', false)) {                                // primera vez en este equipo: se juntan
+    AJ.favs = union(nube.favs, AJ.favs); EXTRAS.splice(0, EXTRAS.length, ...union(nube.extras, EXTRAS));
+    AJ.favsHora = Date.now(); LS.set('favsSync', true); guardarFavsLocal(); return subirFavs(true);
+  }
+  if ((nube.hora || 0) > (AJ.favsHora || 0)) {                     // la de la nube es más nueva: se adopta
+    const antes = JSON.stringify(AJ.favs);
+    AJ.favs = nube.favs; EXTRAS.splice(0, EXTRAS.length, ...(nube.extras || [])); AJ.favsHora = nube.hora; guardarFavsLocal();
+    if (antes !== JSON.stringify(AJ.favs)) toast('★ Favoritos actualizados desde tu otro equipo');
+  } else if ((AJ.favsHora || 0) > (nube.hora || 0)) return subirFavs(true);   // la de acá es más nueva: se sube
+  estadoFavs('compartidos entre tus equipos ✓');
+}
+function guardarFavsLocal() { LS.set('ajustes', AJ); LS.set('extras', EXTRAS); pintarFavs(); pintarEstrella(); suscribirFavs(); if ($('selector')) pintarSelector(); }
+function subirFavs(ya) {
+  clearTimeout(tSubir);
+  tSubir = setTimeout(async () => {
+    try { await api('/favs', { method: 'PUT', body: JSON.stringify({ favs: AJ.favs || [], extras: EXTRAS, hora: AJ.favsHora || Date.now() }) });
+      estadoFavs('compartidos entre tus equipos ✓'); }
+    catch (e) { estadoFavs('solo en este equipo (' + e.message + ')'); }
+  }, ya ? 0 : 1200);                                               // varios toques seguidos = un solo guardado
 }
 
 /* ── (1/12) $ / MEP / CCL: el mismo activo en otra moneda cambia de ticker ──
