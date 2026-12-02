@@ -228,7 +228,7 @@ button{font-family:inherit;cursor:pointer}
     <button class="ico" id="bBloq" title="Bloquear">🔒</button>
     <button class="ico" id="bAjustes" title="Ajustes">⚙</button>
   </div>
-  <div class="lectura" id="cartelEtapa">Etapa 3 · órdenes habilitadas: se ejecutan en tu cuenta real</div>
+  <div class="lectura" id="cartelEtapa">Órdenes habilitadas: se ejecutan en tu cuenta real</div>
   <div id="avisos"></div>
   <div class="saldos" id="saldos"></div>
   <div class="favs" id="favs"></div>
@@ -309,7 +309,12 @@ const LS = {                                                       // almacenami
   set(k, v) { try { localStorage.setItem('iol.' + k, JSON.stringify(v)); } catch (e) {} },
   del(k) { try { localStorage.removeItem('iol.' + k); } catch (e) {} }
 };
+/* (2/12) PUENTE FIJO: pegá acá la dirección de tu worker de Cloudflare y la app no la vuelve a pedir en ningún equipo.
+   No es un secreto: el puente solo atiende pedidos de tu página y, para hacer algo, igual hace falta entrar a IOL.
+   Si queda como está (con «TU-SUBDOMINIO»), se usa la que escribas en la pantalla de ingreso o en Ajustes. */
+const PUENTE_FIJO = 'https://iol-puente.ricardostorti.workers.dev/';
 const AJ = Object.assign({ horas: 4, ballena: 20000, puente: '', favs: null, topeU: 5000, topeP: 5000000 }, LS.get('ajustes', {}));
+if (!AJ.puente && !/TU-SUBDOMINIO/.test(PUENTE_FIJO)) AJ.puente = PUENTE_FIJO.replace(/\/+$/, '');   // lo guardado en el equipo manda
 const nf = (x, d = 2) => (x === null || x === undefined || isNaN(x)) ? '—' : Number(x).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const ent = x => (x === null || x === undefined || isNaN(x)) ? '—' : Math.round(x).toLocaleString('es-AR');
 /* (1/12) Montos y cantidades grandes en millones: 50.344.500 → «50,34M» (2 decimales). Menos de un millón, entero. */
